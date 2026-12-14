@@ -13,13 +13,17 @@ describe('Епізоди кінотеатру',()=>{
     expect(outcomes.filter(k=>k==='police')).toHaveLength(25);
     for(const kind of specials)expect(outcomes.filter(k=>k===kind)).toHaveLength(5);
   });
-  it('коні дивляться до центру, очі залишаються на голові',()=>{
+  it('на кожній клітинці напрямок фігури вказує на центр дошки',()=>{
+    for(let x=-3.5;x<=3.5;x++)for(let z=-3.5;z<=3.5;z++){
+      const yaw=facing(x,z);
+      expect(Math.sin(yaw)*x+Math.cos(yaw)*z).toBeCloseTo(-Math.hypot(x,z));
+    }
+  });
+  it('очі коней залишаються на голові',()=>{
     for(const x of [-2.5,2.5])for(const z of [-3.5,3.5]){
       const color=z>0?'w':'b',horse=figure('n',color);
       const pose=expression(horse,'n',1);
-      const yaw=facing('n',color,x,z);
-      expect(Math.sin(yaw)*x+Math.cos(yaw)*z).toBeCloseTo(-Math.hypot(x,z));
-      horse.rotation.y=yaw;
+      horse.rotation.y=facing(x,z);
       pose(1,'wonder');
       expect(horse.getObjectByName('face')!.rotation.y).toBe(0);
       release(horse);

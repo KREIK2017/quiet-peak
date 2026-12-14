@@ -165,7 +165,7 @@ export class ChessScene {
         if(inCheck && piece.type==='k' && piece.color===game.turn())this.checked=square;
         const { x, z } = squareToWorld(square);
         model.position.set(x, 0.11, z);
-        model.rotation.set(0,facing(piece.type,piece.color,x,z),0);
+        model.rotation.set(0,facing(x,z),0);
         model.userData.square = square; model.userData.type = piece.type;
         model.traverse((child) => { child.userData.pieceRoot = model; });
         this.pieces.set(square, model); this.root.add(model);
@@ -333,8 +333,12 @@ export class ChessScene {
   async animateMove(from: Square, to: Square): Promise<void> {
     const piece=this.pieces.get(from);if(!piece||(this.reduced.matches&&!this.cinema))return;
     const start = piece.position.clone(); const endPos = squareToWorld(to); const duration = piece.userData.type === 'n' ? 520 : 330;
+    const yaw=piece.rotation.y;
+    const delta=facing(endPos.x,endPos.z)-yaw;
+    const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
     await this.tween(duration,t=>{
         const smooth = t*t*(3-2*t);
+        piece.rotation.y=yaw+turn*smooth;
         piece.position.x = THREE.MathUtils.lerp(start.x, endPos.x, smooth);
         piece.position.z = THREE.MathUtils.lerp(start.z, endPos.z, smooth);
         piece.position.y = 0.11 + Math.sin(Math.PI * t) * (piece.userData.type === 'n' ? .85 : .3);

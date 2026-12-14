@@ -61,8 +61,8 @@ export function figure(type:PieceSymbol,color:Color){
   g.scale.setScalar(.92);return g;
 }
 
-export function facing(type:PieceSymbol,color:Color,x:number,z:number){
-  return type==='n'?Math.atan2(-x,-z):color==='w'?0:Math.PI;
+export function facing(x:number,z:number){
+  return Math.atan2(-x,-z);
 }
 
 export type Mood='idle'|'check'|'alert'|'happy'|'sleep'|'shock'|'wonder'|'wink'|'brace'|'down';
