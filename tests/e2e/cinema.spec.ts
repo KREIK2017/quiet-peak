@@ -8,7 +8,10 @@ test('Кінотеатр записує сцену без зміни парті�
   const saved=await page.evaluate(()=>JSON.stringify(localStorage));
   await page.locator('#cinema').click();
   await expect(page.locator('#show option')).toHaveCount(14);
+  await page.locator('#show').selectOption('pistol');
+  await expect(page.locator('#cast')).toHaveValue('b');
   await page.locator('#show').selectOption('ufo');
+  await expect(page.locator('#cast')).toHaveValue('w');
   await page.locator('#record').click();
   const link=page.locator('#download');
   await expect(link).toBeVisible({timeout:170000});

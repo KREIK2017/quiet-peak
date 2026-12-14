@@ -5,6 +5,7 @@
 - Three.js 0.187.0 — MIT, https://github.com/mrdoob/three.js
 - chess.js 1.4.0 — BSD-2-Clause, https://github.com/jhlywa/chess.js
 - Stockfish.js / Stockfish 19.0.2 — GPL-3.0, https://github.com/nmrugg/stockfish.js
+- mp4-muxer 5.2.2 — MIT, https://github.com/Vanilagy/mp4-muxer
 - Vite 7.2.7 — MIT
 - TypeScript 5.9.3 — Apache-2.0
 - Vitest 5.1.1 — MIT

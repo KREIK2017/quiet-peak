@@ -1,16 +1,28 @@
 import {describe,expect,it} from 'vitest';
 import {Group} from 'three';
 import {buildAct,chooseExit,specials} from '../src/scene/Acts';
-import {figure,expression} from '../src/scene/Figures';
+import {figure,facing,expression} from '../src/scene/Figures';
 import {release} from '../src/scene/Carving';
 
 describe('Епізоди кінотеатру',()=>{
-  it('половина взяттів припадає на птеродактиля',()=>{
-    for(const white of [true,false]){
-      const outcomes=Array.from({length:100},(_,i)=>chooseExit(white,(i+.5)/100));
-      expect(outcomes.filter(k=>k==='pterodactyl')).toHaveLength(50);
-      expect(outcomes.filter(k=>k===(white?'police':'trapdoor'))).toHaveLength(25);
-      for(const kind of specials)expect(outcomes.filter(k=>k===kind)).toHaveLength(5);
+  it('чорні мають один епізод, білі зберігають шанс 50% на птеродактиля',()=>{
+    const rolls=Array.from({length:100},(_,i)=>(i+.5)/100);
+    expect(rolls.every(r=>chooseExit(false,r)==='pistol')).toBe(true);
+    const outcomes=rolls.map(r=>chooseExit(true,r));
+    expect(outcomes.filter(k=>k==='pterodactyl')).toHaveLength(50);
+    expect(outcomes.filter(k=>k==='police')).toHaveLength(25);
+    for(const kind of specials)expect(outcomes.filter(k=>k===kind)).toHaveLength(5);
+  });
+  it('коні дивляться до центру, очі залишаються на голові',()=>{
+    for(const x of [-2.5,2.5])for(const z of [-3.5,3.5]){
+      const color=z>0?'w':'b',horse=figure('n',color);
+      const pose=expression(horse,'n',1);
+      const yaw=facing('n',color,x,z);
+      expect(Math.sin(yaw)*x+Math.cos(yaw)*z).toBeCloseTo(-Math.hypot(x,z));
+      horse.rotation.y=yaw;
+      pose(1,'wonder');
+      expect(horse.getObjectByName('face')!.rotation.y).toBe(0);
+      release(horse);
     }
   });
   it.each(specials)('%s має коректні трансформації на всій траєкторії',kind=>{
@@ -19,7 +31,7 @@ describe('Епізоди кінотеатру',()=>{
     const face=expression(victim,'n',1);
     expect(cues.length).toBeGreaterThan(0);
     for(let i=0;i<=60;i++){
-      pose(i/60); face(i/30,Math.PI,'shock');
+      pose(i/60); face(i/30,'shock');
       for(const root of [stage,victim]){
         root.updateMatrixWorld(true);
         root.traverse(o=>{if(!o.matrixWorld.elements.every(Number.isFinite))throw Error('invalid transform')});

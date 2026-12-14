@@ -6,7 +6,7 @@ import { peaks } from './Peaks';
 import type { GameAudio,Cue } from '../audio/GameAudio';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Chess,type Color,type PieceSymbol,type Square } from 'chess.js';
-import {figure,expression,type Mood} from './Figures';
+import {figure,facing,expression,type Mood} from './Figures';
 import {buildAct,chooseExit,specials,type Exit,type Special} from './Acts';
 import {release,carved,cord,surface} from './Carving';
 import { FILES, isLightSquare, squareToWorld, worldToSquare } from '../game/coordinates';
@@ -165,7 +165,7 @@ export class ChessScene {
         if(inCheck && piece.type==='k' && piece.color===game.turn())this.checked=square;
         const { x, z } = squareToWorld(square);
         model.position.set(x, 0.11, z);
-        model.rotation.set(0,piece.color==='w'?0:Math.PI,0);
+        model.rotation.set(0,facing(piece.type,piece.color,x,z),0);
         model.userData.square = square; model.userData.type = piece.type;
         model.traverse((child) => { child.userData.pieceRoot = model; });
         this.pieces.set(square, model); this.root.add(model);
@@ -182,8 +182,7 @@ export class ChessScene {
       const mood:Mood=p.userData.mood??(this.checked===sq?'check':this.selected===sq?'alert':
         this.legal.has(sq)?'shock':this.lastMove?.[1]===sq&&now<this.celebration?'happy':
         now-this.idle>15000&&p.userData.type==='p'?'sleep':'idle');
-      const angle=Math.atan2(this.camera.position.x-p.position.x,this.camera.position.z-p.position.z);
-      this.actors.get(p)?.(time,angle,mood);
+      this.actors.get(p)?.(time,mood);
       if(!this.filming&&!this.advance&&!this.still){
         p.rotation.z=mood==='check'?.055*Math.sin(time*34):mood==='sleep'?.105*Math.sin(time*2):0;
         p.position.y=.11+(mood==='happy'&&time?.106*Math.abs(Math.sin((this.celebration-now)*.009)):0);
@@ -200,6 +199,12 @@ export class ChessScene {
     }
     this.sync(demo);this.setHighlights(null,[],null);
     const aspect=Math.min(1,this.camera.aspect);
+    const front=this.direction();
+    for(const model of this.pieces.values()){
+      if(kind==='emotions'||(kind!=='court'&&kind!=='throne'&&kind!=='move'&&kind!=='jump')){
+        model.rotation.y=Math.atan2(front.x,front.z)+(model.userData.type==='n'?.59:0);
+      }
+    }
     if(!play){
       if(kind==='court'||kind==='throne')return Promise.resolve();
       const victim=this.pieces.get('e5');
@@ -312,13 +317,14 @@ export class ChessScene {
     this.camera.lookAt(center);
   }
 
-  private async approach(center:THREE.Vector3, offset:THREE.Vector3, duration:number) {
+  private async approach(center:THREE.Vector3, offset:THREE.Vector3, duration:number,pose?:(u:number)=>void) {
     const start = this.camera.position.clone(), rotation = this.camera.quaternion.clone();
     const end = center.clone().add(offset);
     const orientation = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().lookAt(end,center,this.camera.up));
     await this.tween(duration,t=>{
       const u = t*t*(3-2*t);
+      pose?.(u);
       this.camera.position.lerpVectors(start,end,u);
       this.camera.quaternion.slerpQuaternions(rotation,orientation,u);
     });
@@ -340,7 +346,7 @@ export class ChessScene {
     const victim = this.pieces.get(captureSquare), attacker = this.pieces.get(from);
     if(!victim||!attacker||(this.reduced.matches&&!this.cinema))return null;
     const kind=forced??chooseExit(capturer==='w');
-    victim.userData.mood='shock';attacker.userData.mood='alert';
+    victim.userData.mood='idle';attacker.userData.mood='alert';
     return this.film(async()=>{
       const origin = attacker.position.clone(), focus = victim.position.clone().setY(.85);
       if(capturer==='w' && origin.distanceTo(victim.position)>1.05){
@@ -359,21 +365,40 @@ export class ChessScene {
       const depth=Math.abs(delta.dot(dir));
       const distance=depth*.5+Math.max((horizontal*.5+.8)/aspect,depth*.47+1)/.31;
       const close = dir.clone().multiplyScalar(5.4/aspect);
-      await this.approach(middle,dir.clone().multiplyScalar(Math.max(5.4/aspect,distance)),680);
+      const startYaw=attacker.rotation.y;
+      const turn=(model:THREE.Group,sign:number)=>{
+        const start=model.rotation.y;
+        const arc=Math.atan2(dir.x,dir.z)+sign*(model.userData.type==='n'?.72:.32)-start;
+        const angle=Math.atan2(Math.sin(arc),Math.cos(arc));
+        return (u:number)=>{model.rotation.y=start+angle*u};
+      };
+      const turnA=turn(attacker,-1),turnV=turn(victim,1);
+      await this.approach(middle,dir.clone().multiplyScalar(Math.max(5.4/aspect,distance)),680,u=>{
+        turnA(u);turnV(u);
+      });
       await this.animateAttack(from,captureSquare,capturer);
       await this.approach(focus,close,390);
-      if(kind==='pterodactyl') await this.pterodactylAbduction(victim,dir);
-      else if(kind==='police') await this.policeArrest(victim,dir);
+      if(kind==='pistol'){
+        const size=victim.scale.x;
+        await this.tween(390,t=>{
+          victim.userData.mood='brace';
+          victim.scale.setScalar(size*(1-t*t));
+          victim.rotation.z=.62*t*t;
+        });
+        victim.removeFromParent();
+      }else if(kind==='pterodactyl') await this.pterodactylAbduction(victim,dir,attacker);
+      else if(kind==='police') await this.policeArrest(victim,dir,attacker);
       else if(kind==='trapdoor')await this.trapdoorExit(victim);
-      else await this.special(kind,victim,dir);
+      else await this.special(kind,victim,dir,attacker);
       attacker.userData.mood='happy';
-      await this.approach(middle,dir.clone().multiplyScalar(Math.max(5.4/aspect,distance)),530);
+      await this.approach(middle,dir.clone().multiplyScalar(Math.max(5.4/aspect,distance)),530,u=>turnA(1-u));
+      attacker.rotation.y=startYaw;
       await this.animateMove(from,to);
       return kind;
     });
   }
 
-  private async special(kind:Special,victim:THREE.Group,dir:THREE.Vector3){
+  private async special(kind:Special,victim:THREE.Group,dir:THREE.Vector3,attacker:THREE.Group){
     const stage=new THREE.Group();
     stage.position.copy(victim.position);stage.rotation.y=Math.atan2(dir.x,dir.z);
     this.effects.add(stage);
@@ -381,7 +406,17 @@ export class ChessScene {
       const act=buildAct(kind,stage,victim);
       const focus=stage.position.clone(),offset=dir.clone();
       const aspect=Math.min(1,this.camera.aspect);
+      const reactions:Record<Special,[number,Mood,number,Mood,Mood]>={
+        ufo:[.31,'wonder',.74,'shock','wink'],
+        piano:[.32,'wonder',.49,'brace','shock'],
+        balloon:[.33,'down',.69,'happy','wonder'],
+        whale:[.38,'down',.78,'shock','brace'],
+        magic:[.39,'alert',.56,'wink','happy']
+      };
+      const [beat,first,finish,second,last]=reactions[kind];
       await this.tween(2850,t=>{
+        attacker.userData.mood=t<beat?first:t<finish?second:last;
+        victim.userData.mood=t<beat?first:t<finish?'shock':'brace';
         const zoom=THREE.MathUtils.smoothstep(t,0,.24);
         const height={balloon:1.67,ufo:1.38,whale:1.1,piano:.79,magic:.72}[kind];
         const distance={balloon:5.75,ufo:5.23,whale:5.32,piano:4.7,magic:3.85}[kind];
@@ -415,6 +450,8 @@ export class ChessScene {
     const smooth=THREE.MathUtils.smoothstep;
     try {
       await this.tween(white?1150:1080,t=>{
+        victim.userData.mood=t<.28?'idle':t<.55?'shock':t<.73?'brace':'shock';
+        actor.userData.mood=white&&t>.54?(t<.73?'brace':'wink'):'alert';
         const draw=smooth(t,0,.32), hide=smooth(t,.79,1);
         const visible=draw*(1-hide);
         const pulse=Math.sin(Math.PI*smooth(t,.59,.78));
@@ -484,7 +521,7 @@ export class ChessScene {
     creature.scale.setScalar(.85); return creature;
   }
 
-  private async pterodactylAbduction(victim: THREE.Group, dir: THREE.Vector3): Promise<void> {
+  private async pterodactylAbduction(victim: THREE.Group, dir: THREE.Vector3,attacker?:THREE.Group): Promise<void> {
     const bird=this.createPterodactyl(), target=victim.position.clone();
     const right=new THREE.Vector3(dir.z,0,-dir.x).normalize();
     const clearance=new THREE.Box3().setFromObject(victim).getSize(new THREE.Vector3()).y+.22;
@@ -493,6 +530,8 @@ export class ChessScene {
     const wings=bird.children.slice(2,4);
     this.effects.add(bird);
     await this.tween(2050,t=>{
+      if(attacker)attacker.userData.mood=t<.49?'wonder':t<.65?'brace':'shock';
+      victim.userData.mood=t<.49?'wonder':'shock';
       const arrive=THREE.MathUtils.smoothstep(t,0,.49);
       const lift=THREE.MathUtils.smoothstep(t,.52,1);
       const travel=6*(arrive-1)+4*lift;
@@ -512,7 +551,7 @@ export class ChessScene {
     release(bird);
   }
 
-  private async policeArrest(victim:THREE.Group,dir:THREE.Vector3){
+  private async policeArrest(victim:THREE.Group,dir:THREE.Vector3,attacker:THREE.Group){
     const pair=[officer(-1),officer(1)];
     const origin=victim.position.clone();
     const front=dir.clone().setY(0).normalize();
@@ -524,6 +563,8 @@ export class ChessScene {
     const center=origin.clone(), offset=dir.clone().multiplyScalar(5.4/Math.min(1,this.camera.aspect));
     try{
       await this.tween(2850,t=>{
+        attacker.userData.mood=t<.44?'alert':t<.59?'wink':'happy';
+        victim.userData.mood=t<.44?'shock':'down';
         const arrive=smooth(t,0,.37),turn=smooth(t,.31,.48);
         const grip=smooth(t,.44,.55),out=smooth(t,.59,1);
         const run=Math.min(1,Math.sin(arrive*Math.PI)*2.8+Math.sin(out*Math.PI)*3);
