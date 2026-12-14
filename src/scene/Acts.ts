@@ -96,8 +96,10 @@ export function buildAct(kind:Special,stage:T.Group,victim:T.Group):Act{
       const open=smooth(t,0,.24),lift=smooth(t,.41,1);
       actor.scale.setScalar(open);actor.position.set(.66*Math.sin(lift*3),lift*4,0);
       flame.visible=Math.sin(58*t)>.01;
-      victim.position.copy(base).add(actor.position);
-      victim.position.y+=.16*open;victim.scale.setScalar(size*(1-.38*open));
+      // The basket belongs to the rotated stage, the passenger to the board.
+      actor.localToWorld(victim.position.set(0,.16,0));
+      victim.parent?.worldToLocal(victim.position);
+      victim.scale.setScalar(size*(1-.38*open));
       victim.rotation.z=.1*Math.sin(t*21);
     }};
   }

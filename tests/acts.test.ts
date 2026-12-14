@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {Group} from 'three';
+import {Group,Vector3} from 'three';
 import {buildAct,chooseExit,specials} from '../src/scene/Acts';
 import {figure,facing,expression} from '../src/scene/Figures';
 import {release} from '../src/scene/Carving';
@@ -28,6 +28,23 @@ describe('Епізоди кінотеатру',()=>{
       expect(horse.getObjectByName('face')!.rotation.y).toBe(0);
       release(horse);
     }
+  });
+  it('пасажир залишається в кошику з обох боків дошки та під кутом',()=>{
+    const board=new Group(),stage=new Group(),victim=figure('q','b');
+    board.add(victim);
+    stage.position.set(-2.5,.11,1.5);
+    victim.position.copy(stage.position);
+    const {pose}=buildAct('balloon',stage,victim);
+    const balloon=stage.children[0]!;
+    for(const yaw of [Math.PI,0,Math.PI/2,-Math.PI/2,.67,-2.14]){
+      stage.rotation.y=yaw;
+      for(let i=0;i<=100;i++){
+        pose(i/100);
+        const seat=balloon.localToWorld(new Vector3(0,.16,0));
+        expect(victim.getWorldPosition(new Vector3()).distanceTo(seat)).toBeLessThan(1e-6);
+      }
+    }
+    release(stage);release(victim);
   });
   it.each(specials)('%s має коректні трансформації на всій траєкторії',kind=>{
     const stage=new Group(),victim=figure('n','b');
