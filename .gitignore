@@ -4,3 +4,4 @@ playwright-report/
 .vite/
 .playwright-mcp/
 .capture-cache/
+.wrangler/

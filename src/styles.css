@@ -64,6 +64,15 @@ select { min-height:44px; border-radius:10px; border:1px solid rgba(255,255,255,
 }
 .menu {overflow:auto;place-items:safe center}
 .menu-card {margin-block:12px}
+#create-room {border-color:#73b7ab;color:#b9f4e3;background:#1a4142;font-weight:600}
+#create-room:hover {background:#235758}
+#lobby {z-index:40}
+#lobby .menu-card {min-width:0}
+#lobby-title {font-size:clamp(26px,5vw,36px);line-height:1.12}
+#lobby-note {display:block}
+#invite {width:100%;min-width:0;padding:12px;border:1px solid #718689;border-radius:10px;background:#13222a;color:#d9eeea;font-size:14px}
+.actions.online-actions {grid-template-columns:1.35fr 1fr 1fr}
+#lobby [hidden],.actions [hidden] {display:none}
 .screening .panel:not(.cinema),.screening .brand {display:none}
 .panel.cinema {display:flex;overflow:auto;padding:clamp(16px,2.4vw,36px);gap:22px;background:linear-gradient(145deg,#253944,#121d25)}
 .cinema header span {font-size:11px;color:#edb671;letter-spacing:.24em}

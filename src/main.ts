@@ -1,6 +1,7 @@
 import './styles.css';
 import { cinema } from './Cinema';
-import { titles } from './scene/Acts';
+import { titles,type Exit } from './game/episodes';
+import { Online,type RoomState } from './Online';
 import { type Color, type Move, type PieceSymbol, type Square } from 'chess.js';
 import { GameController, type Difficulty } from './game/GameController';
 import { ChessScene } from './scene/ChessScene';
@@ -20,6 +21,7 @@ app.innerHTML = `
       <div class="captured" id="captured" aria-label="Взяті фігури"></div>
       <section class="history"><h2>Запис партії</h2><div class="moves" id="moves"></div></section>
       <div class="actions">
+        <button id="room-link" hidden>↗<br>Запросити</button>
         <button id="undo" title="Скасувати останнє рішення">↶<br>Назад</button>
         <button id="hint" title="Показати легальний хід">◇<br>Підказка</button>
         <button id="camera" title="Вигляд згори">⌖<br>Камера</button>
@@ -29,13 +31,26 @@ app.innerHTML = `
     </aside>
     <div class="menu" id="menu">
       <section class="menu-card">
-        <span class="eyebrow">3D-шахи проти ШІ</span><h2>Тиха<br>вершина</h2>
-        <p>Некваплива партія на кам'яній терасі над вечірніми Карпатами. Усі обчислення залишаються на вашому пристрої.</p>
+        <span class="eyebrow">3D-шахи • онлайн та проти ШІ</span><h2>Тиха<br>вершина</h2>
+        <p>Оберіть колір і запросіть друга за посиланням або зіграйте проти шахового рушія.</p>
         <div class="settings">
           <label>Ваш колір<select id="color"><option value="w">Білі</option><option value="b">Чорні</option><option value="random">Випадково</option></select></label>
           <label>Сила суперника<select id="difficulty"><option value="student">Учень</option><option value="tactician">Тактик</option><option value="master">Майстер</option></select></label>
         </div>
-        <div class="menu-buttons"><button class="primary" id="new-game">Нова партія</button><button id="continue">Продовжити</button><button id="cinema">Кінотеатр</button></div>
+        <div class="menu-buttons"><button class="primary" id="new-game">Нова партія</button><button id="create-room">Грати з другом · Створити кімнату</button><button id="continue">Продовжити</button><button id="cinema">Кінотеатр</button></div>
+      </section>
+    </div>
+    <div class="menu hidden" id="lobby" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
+      <section class="menu-card">
+        <span class="eyebrow">Приватна партія • 2 гравці</span>
+        <h2 id="lobby-title"></h2>
+        <p id="lobby-note" role="status"></p>
+        <div class="menu-buttons">
+          <input readonly hidden id="invite" aria-label="Посилання на кімнату">
+          <button hidden class="primary" id="copy-invite">Скопіювати посилання</button>
+          <button hidden class="primary" id="join-room">Приєднатися до гри</button>
+          <button id="leave-room">До меню</button>
+        </div>
       </section>
     </div>
     <div class="modal hidden" id="promotion" role="dialog" aria-modal="true" aria-labelledby="promotion-title">
@@ -64,6 +79,8 @@ window.addEventListener('pointerdown',()=>audio.unlock(),true);
 window.addEventListener('keydown',()=>audio.unlock(),true);
 let selected: Square | null = null;
 let busy = false;
+let pending=false;
+let initialized=false;
 let cameraMode = 0;
 let lastMove: [Square, Square] | null = null;
 
@@ -94,9 +111,15 @@ function renderUi(): void {
   }
   const capturedGlyph: Record<string, string> = { p:'♟', n:'♞', b:'♝', r:'♜', q:'♛' };
   byId('captured').textContent = history.filter((m) => m.captured).map((m) => capturedGlyph[m.captured ?? ''] ?? '').join(' ');
-  byId('engine-level').textContent = `${difficultyName(game.difficulty)} • ${engine.mode === 'stockfish' ? 'Stockfish' : 'резервний ШІ'}`;
+  if(room.active){
+    document.querySelector('.opponent strong')!.textContent=room.state?.connected?'Друг у грі':'Друг не в мережі';
+    byId('engine-level').textContent=game.playerColor==='w'?'Ви граєте білими':'Ви граєте чорними';
+  }else byId('engine-level').textContent = `${difficultyName(game.difficulty)} • ${engine.mode === 'stockfish' ? 'Stockfish' : 'резервний ШІ'}`;
   const outcome = game.result();
   if (outcome) status.textContent = `${outcome.title} — ${outcome.reason}`;
+  else if(room.active && !room.online) status.textContent='Відновлюємо зв’язок…';
+  else if(room.active && pending) status.textContent='Підтверджуємо хід…';
+  else if(room.active && (busy||!game.isHumanTurn())) status.textContent=busy?'Хід…':'Хід друга';
   else if (busy || !game.isHumanTurn()) status.textContent = 'Олекса обмірковує хід…';
   else status.textContent = game.chess.inCheck() ? 'Ваш хід — шах!' : 'Ваш хід';
   lastStatus.textContent = history.length ? `Останній хід: ${history.at(-1)?.san ?? ''}` : 'Початкова позиція';
@@ -110,11 +133,11 @@ async function screening(action:()=>Promise<void>){
   finally { controls.forEach(button=>button.disabled=false); }
 }
 
-async function present(move:Move){
-  game.save();
+async function present(move:Move,exitKind?:Exit){
+  if(!room.active)game.save();
   await screening(async()=>{
     if(move.captured){
-      const exit=await scene.animateCapture(move.from,move.to,move.color,move.isEnPassant());
+      const exit=await scene.animateCapture(move.from,move.to,move.color,move.isEnPassant(),exitKind);
       if(exit) showToast(titles[exit]);
     } else await scene.animateMove(move.from,move.to);
     scene.sync(game.chess);
@@ -125,7 +148,7 @@ async function present(move:Move){
 
 async function finishIfNeeded(): Promise<boolean> {
   const outcome = game.result(); if (!outcome) return false;
-  game.phase = 'finished'; game.save();
+  game.phase = 'finished'; if(!room.active)game.save();
   if (game.chess.isCheckmate()) {
     const winner=game.chess.turn()==='b'?'w':'b';
     showToast(winner==='w'?'Великий шаховий суд розпочато!':'Трон замовляв авіатаксі?');
@@ -137,7 +160,16 @@ async function finishIfNeeded(): Promise<boolean> {
 }
 
 async function applyMove(from: Square, to: Square, piece?: PieceSymbol): Promise<void> {
-  if (busy) return;
+  if (busy || pending) return;
+  if(room.active){
+    selected=null;scene.setHighlights(null,[],lastMove);
+    if(!game.legalMoves(from).some(m=>m.to===to && m.promotion===piece)){
+      showToast('Цей хід неможливий');return;
+    }
+    pending=room.send(from+to+(piece??''));
+    if(!pending)showToast('Очікуємо на з’єднання');
+    renderUi();return;
+  }
   const move = game.move(from, to, piece); if (!move) { showToast('Цей хід неможливий'); return; }
   busy = true; game.phase = 'animating'; selected = null; scene.setHighlights(null, []);
   await present(move);
@@ -164,7 +196,7 @@ cinema(scene,audio,()=>{
   scene.setHighlights(null,[],lastMove);
 });
 scene.onSelect((square) => {
-  if(scene.cinema)return;
+  if(scene.cinema || pending || (room.active && (!room.online||!room.state?.ready)))return;
   if (busy || game.phase === 'finished' || !game.isHumanTurn() || !menu.classList.contains('hidden')) return;
   const piece = game.chess.get(square);
   if (!selected) {
@@ -212,13 +244,13 @@ byId('hint').addEventListener('click', () => {
 });
 byId('camera').addEventListener('click', () => { cameraMode = (cameraMode + 1) % 3; if (cameraMode === 1) scene.topCamera(); else if (cameraMode === 2) scene.flipCamera(); else scene.resetCamera(); });
 byId('sound').addEventListener('click', () => { const enabled = audio.toggle(); byId('sound').innerHTML = `${enabled ? '♪' : '×'}<br>Звук`; showToast(enabled ? 'Звук увімкнено' : 'Звук вимкнено'); });
-byId('theme').addEventListener('click', () => { game.theme = game.theme === 'sunset' ? 'blue' : 'sunset'; scene.setTheme(game.theme); game.save(); byId('theme').textContent = game.theme === 'blue' ? 'Вечірнє небо' : 'Синя година'; });
-byId('menu-button').addEventListener('click', () => { engine.abort(); busy = false; menu.classList.remove('hidden'); continueButton.hidden = !GameController.hasSave(); });
+byId('theme').addEventListener('click', () => { game.theme = game.theme === 'sunset' ? 'blue' : 'sunset'; scene.setTheme(game.theme); if(!room.active)game.save(); byId('theme').textContent = game.theme === 'blue' ? 'Вечірнє небо' : 'Синя година'; });
+byId('menu-button').addEventListener('click', () => { if(room.active)return room.leave(); engine.abort(); busy = false; menu.classList.remove('hidden'); continueButton.hidden = !GameController.hasSave(); });
 byId('rematch').addEventListener('click', () => start(game.playerColor, game.difficulty));
 byId('save-pgn').addEventListener('click', () => {
   const blob = new Blob([game.chess.pgn()], { type: 'application/x-chess-pgn' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'tykha-vershyna.pgn'; link.click(); URL.revokeObjectURL(link.href);
 });
-byId('result-menu').addEventListener('click', () => { resultModal.classList.add('hidden'); menu.classList.remove('hidden'); });
+byId('result-menu').addEventListener('click', () => { if(room.active)return room.leave(); resultModal.classList.add('hidden'); menu.classList.remove('hidden'); });
 window.addEventListener('beforeunload', () => engine.dispose());
 
 if (new URLSearchParams(location.search).has('testMode')) {
@@ -231,4 +263,43 @@ if (new URLSearchParams(location.search).has('testMode')) {
   };
 }
 
-scene.sync(game.chess); renderUi(); void engine.init().then(renderUi);
+async function receive(state:RoomState){
+  const first=!initialized;
+  if(first){
+    initialized=true;
+    engine.abort();
+    game.chess.reset();
+    game.playerColor=state.color;
+    scene.setPlayerColor(state.color);
+    scene.sync(game.chess);
+    for(const id of ['undo','hint','rematch'])byId(id).hidden=true;
+    byId('room-link').hidden=false;
+    document.querySelector('.actions')!.classList.add('online-actions');
+  }
+  pending=false;
+  const count=game.chess.history().length;
+  if(!first && state.moves.length===count){renderUi();return;}
+  selected=null;
+  promotion.classList.add('hidden');
+  busy=true;
+  try{
+    for(const entry of state.moves.slice(count)){
+      const move=game.moveUci(entry.uci);
+      if(!move)throw Error('Invalid room history');
+      lastMove=[move.from,move.to];
+      if(!first && state.moves.length===count+1){
+        scene.setHighlights(null,[]);
+        await present(move,entry.exit);
+        audio.play(move.captured?'capture':game.chess.inCheck()?'check':'move');
+      }
+    }
+    scene.sync(game.chess);
+    scene.setHighlights(null,[],lastMove);
+    game.phase='human';
+    await finishIfNeeded();
+  }finally{busy=false;renderUi();}
+}
+
+const room=new Online(receive,renderUi,showToast);
+scene.sync(game.chess); renderUi();
+if(!room.active && !new URLSearchParams(location.search).has('room'))void engine.init().then(renderUi);

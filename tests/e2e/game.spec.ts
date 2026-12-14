@@ -4,7 +4,7 @@ test('нова партія відкриває інтерактивну дошк
   const errors: string[] = [];
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   await page.goto('/');
-  await expect(page.locator('.menu-card h2')).toBeVisible();
+  await expect(page.locator('#menu h2')).toBeVisible();
   await page.getByRole('button', { name: 'Нова партія' }).click();
   await expect(page.locator('#chess-canvas')).toBeVisible();
   await expect(page.getByText('Ваш хід', { exact: true })).toBeVisible();

@@ -1,7 +1,13 @@
 {
   "name": "funny-chess",
   "compatibility_date": "2026-12-08",
+  "main": "worker/index.js",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "ChessRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChessRoom"] }],
   "assets": {
+    "run_worker_first": ["/api/*"],
     "directory": "./dist"
   }
 }

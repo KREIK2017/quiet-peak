@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:online": "npm run build && npx --yes wrangler@4.173.1 dev --local --ip 127.0.0.1 --port 8787",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
