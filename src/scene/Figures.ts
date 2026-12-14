@@ -1,0 +1,113 @@
+import * as T from 'three';
+import type {PieceSymbol, Color} from 'chess.js';
+import {attach,carved,cord,loft,surface,turn,type Point} from './Carving';
+
+const sizes={p:[.267,.45],r:[.346,.72],n:[.325,.33],b:[.311,.78],q:[.36,.91],k:[.38,.99]} as const;
+export function figure(type:PieceSymbol,color:Color){
+  const g=new T.Group(), white=color==='w';
+  const clay=surface(white?0xffebc3:0x344664),edge=surface(white?0xca8737:0x8dbddd,.38);
+  const dark=surface(white?0x713818:0x14203c),gem=surface(white?0x178277:0xb75953,.2);
+  const [radius,h]=sizes[type];
+  const base:Point[]=[[0,0],[radius*.91,0],[radius,.04],[radius,.093],[radius*.86,.13],[radius*.8,.151],[radius*.76,.193],[radius*.66,.206]];
+  const neck:Point[]=type==='r'?[[.21,.26],[.22,.55],[.29,.62],[.313,.69],[.313,.74],[.205,.74],[.205,.665],[0,.665]]:
+    type==='n'?[[.214,.26],[.236,.29],[.21,h],[0,h]]:
+    [[radius*.54,.259],[radius*.43,h*.71],[radius*.48,h-.102],[radius*.72,h-.044],[radius*.74,h],[0,h]];
+  attach(g,turn([...base,...neck]),clay);
+  attach(g,turn([[radius*1.004,.05],[radius*1.008,.076],[radius,.082]]),edge);
+  const collar=type==='r'?.306:radius*.75;
+  attach(g,turn([[collar*.93,h-.047],[collar*1.03,h-.03],[collar*1.03,h-.011],[collar*.94,h+.002]]),edge);
+  if(type==='p'){
+    attach(g,loft([[.421,.106,.106,0],[.52,.194,.194,0],[.64,.211,.211,0],[.74,.167,.167,0],[.81,.086,.086,0],[.83,0,0,0]],14),clay);
+  }else if(type==='r'){
+    for(let i=0;i<6;i++){
+      const pivot=new T.Group();g.add(pivot);pivot.rotation.y=i*Math.PI/3;
+      attach(pivot,carved([[-.103,0],[.103,0],[.092,.147],[.07,.171],[-.07,.171],[-.092,.147]],.106,.01),clay,0,.735,.251);
+      attach(pivot,carved([[-.025,0],[0,.035],[.025,0],[0,-.035]],.01,.003),edge,0,.82,.318);
+    }
+    attach(g,turn([[.209,.233],[.219,.284],[.218,.324]]),dark);
+  }else if(type==='n'){
+    const horse=new T.Group();g.add(horse);
+    attach(horse,loft([[.28,.21,.205,0],[.4,.205,.226,-.025],[.57,.157,.18,-.086],[.72,.126,.159,-.075],[.85,.137,.164,-.045],[.98,.12,.143,0],[1.047,.062,.105,0],[1.06,0,0,0]],12),clay);
+    const head=attach(horse,loft([[-.3,.105,.094,0],[-.263,.117,.11,0],[-.168,.097,.088,0],[.035,.152,.147,0],[.145,.144,.139,0],[.233,.086,.091,0],[.248,0,0,0]],12),clay,0,.872,.13);
+    head.rotation.x=-1.05;
+    const mane=attach(horse,carved([[.03,1.017],[-.103,1.075],[-.21,1],[-.187,.977],[-.292,.882],[-.247,.87],[-.343,.748],[-.297,.73],[-.378,.567],[-.331,.56],[-.35,.405],[-.236,.452],[-.18,.74]],.091),dark);
+    mane.rotation.y=-Math.PI/2;
+    for(const s of [-1,1]){
+      attach(horse,loft([[.989,.061,.079,0],[1.076,.054,.072,-.009],[1.199,0,0,.037]],7),clay,s*.088);
+      cord(horse,edge,.013,[s*.116,1.026,-.058],[s*.159,.86,.089],[s*.101,.725,.342]);
+      attach(horse,new T.OctahedronGeometry(.034),gem,s*.157,.847,.098);
+      attach(horse,new T.SphereGeometry(.024,7,5),dark,s*.065,.766,.422);
+    }
+    attach(head,turn([[.116,-.246],[.116,-.207]],12),edge);
+  }else if(type==='b'){
+    const mitre=attach(g,carved([[-.109,0],[-.182,.13],[-.139,.257],[-.012,.442],[.096,.311],[-.038,.141],[-.008,.113],[.128,.261],[.181,.14],[.109,0]],.174,.011),clay,0,.766);
+    mitre.rotation.y=.27;
+    attach(g,new T.OctahedronGeometry(.054),edge,0,1.235);
+  }else if(type==='q'){
+    attach(g,loft([[h-.04,.222,.222,0],[1.04,.264,.264,0],[1.12,.154,.154,0],[1.18,0,0,0]],16,.09),clay);
+    for(let i=0;i<8;i++){
+      const sprig=new T.Group();g.add(sprig);sprig.rotation.y=i*Math.PI/4;
+      const petal=attach(sprig,carved([[-.075,0],[.075,0],[.084,.15],[0,.305],[-.084,.15]],.038,.008),edge,0,.908,.209);
+      petal.rotation.x=.37;
+      attach(sprig,new T.DodecahedronGeometry(.041),gem,0,1.2,.322);
+    }
+    attach(g,new T.DodecahedronGeometry(.094),edge,0,1.23);
+  }else{
+    attach(g,loft([[.946,.22,.22,0],[1.057,.267,.267,0],[1.135,.19,.19,0],[1.183,.08,.08,0],[1.2,0,0,0]],16,.08),clay);
+    attach(g,carved([[-.055,0],[.055,0],[.04,.13],[.15,.12],[.15,.214],[.04,.204],[.05,.306],[-.05,.306],[-.04,.204],[-.15,.214],[-.15,.12],[-.04,.13]],.083),edge,0,1.163);
+    attach(g,new T.OctahedronGeometry(.055),gem,0,1.332,.058);
+  }
+  g.traverse(o=>{if(o instanceof T.Mesh)o.castShadow=true});
+  g.scale.setScalar(.92);return g;
+}
+
+export function facing(type:PieceSymbol,color:Color,x:number,z:number){
+  return type==='n'?Math.atan2(-x,-z):color==='w'?0:Math.PI;
+}
+
+export type Mood='idle'|'check'|'alert'|'happy'|'sleep'|'shock'|'wonder'|'wink'|'brace'|'down';
+export function expression(g:T.Group,type:PieceSymbol,seed:number){
+  const horse=type==='n';
+  const face=new T.Group();face.name='face';g.add(face);
+  const [y,z]=({p:[.637,.186],n:[.927,.157],b:[.596,.148],q:[.714,.158],k:[.765,.164],r:[.51,.207]} as const)[type];
+  face.position.set(0,y,z);
+  const pupil=new T.MeshBasicMaterial({color:0x160f21}), ivory=new T.MeshBasicMaterial({color:0xfff9df});
+  const eyes=[-1,1].map(s=>{
+    const socket=new T.Group();face.add(socket);
+    socket.position.x=s*(horse?.122:.073);
+    socket.rotation.y=s*(horse?1.06:.18);
+    socket.rotation.x=-.16;
+    if(horse)socket.scale.setScalar(.81);
+    const eye=attach(socket,new T.SphereGeometry(.072,10,7),ivory);
+    eye.scale.z=.72;
+    const iris=attach(socket,new T.SphereGeometry(.037,9,6),pupil,0,0,.043);
+    const brow=attach(socket,carved([[-.055,0],[.046,-.007],[.055,.009],[-.044,.023]],.009,.002),pupil,0,.092,.032);
+    return {eye,iris,brow,s};
+  });
+  const mouth=new T.Group();face.add(mouth);
+  mouth.position.set(0,horse?-.226:-.094,horse?.237:.031);
+  const smile=attach(mouth,new T.TorusGeometry(.051,.012,5,12,Math.PI),pupil);
+  const gasp=attach(mouth,new T.RingGeometry(.012,.036,10),pupil);
+  face.traverse(o=>{if(o instanceof T.Mesh)o.castShadow=false});
+  return (time:number,mood:Mood)=>{
+    const phase=time+seed*3.71;
+    const blink=Math.pow(Math.max(0,Math.cos(phase*1.72)),220);
+    const fear=mood==='check'||mood==='shock', joy=mood==='happy'||mood==='wink';
+    const wide=fear||mood==='wonder'||mood==='down';
+    for(const {eye,iris,brow,s} of eyes){
+      const shut=mood==='sleep'||mood==='brace'||(mood==='wink'&&s===1);
+      const open=shut?.09:Math.max(.09,(wide?1.22:joy?.65:1)-blink);
+      eye.scale.y=open;iris.scale.y=open;
+      iris.position.x=horse?-s*.018:.014*Math.sin(phase*2.35);
+      iris.position.y=shut?0:mood==='down'?-.023:wide?.022:0;
+      brow.rotation.z=s*(fear?-.47:mood==='alert'||mood==='brace'?.38:.05*Math.sin(phase));
+      brow.position.y=wide?.115:shut?.044:.09;
+    }
+    smile.visible=!wide;
+    smile.rotation.z=mood==='brace'||mood==='sleep'?0:Math.PI;
+    smile.scale.y=joy?.85:.29;
+    gasp.visible=wide;
+    gasp.scale.setScalar(fear?1:.64);
+  };
+}
+

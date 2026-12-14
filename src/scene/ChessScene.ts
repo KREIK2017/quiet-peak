@@ -1,0 +1,730 @@
+import * as THREE from 'three';
+import {walnut} from './Frame';
+import { courtroom } from './Court';
+import { officer } from './Patrol';
+import { peaks } from './Peaks';
+import type { GameAudio,Cue } from '../audio/GameAudio';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Chess,type Color,type PieceSymbol,type Square } from 'chess.js';
+import {figure,expression,type Mood} from './Figures';
+import {buildAct,chooseExit,specials,type Exit,type Special} from './Acts';
+import {release,carved,cord,surface} from './Carving';
+import { FILES, isLightSquare, squareToWorld, worldToSquare } from '../game/coordinates';
+
+type SelectHandler = (square: Square) => void;
+
+const PALETTE = {
+  light: 0xc7a77b, dark: 0x526e68, frame: 0x493029, ivory: 0xfff1d2,
+  slate: 0x202c40, brass: 0xcd9651, sky: 0x879eac,
+};
+
+export class ChessScene {
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.3, 80);
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly controls: OrbitControls;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
+  private readonly boardMeshes = new Map<Square, THREE.Mesh>();
+  private readonly pieces = new Map<Square, THREE.Group>();
+  private readonly actors=new Map<THREE.Group,ReturnType<typeof expression>>();
+  private readonly pool=new Map<string,THREE.Group[]>();
+  private idle=0;
+  private celebration=0;
+  private checked:Square|null=null;
+  cinema=false;
+  frameWriter?:{time:number,frame:(canvas:HTMLCanvasElement)=>Promise<void>};
+  private still?:THREE.Group;
+  get canvas(){return this.renderer.domElement;}
+  private readonly root = new THREE.Group();
+  private readonly decor = new THREE.Group();
+  private readonly effects = new THREE.Group();
+  private readonly skies={sunset:peaks(false),blue:peaks(true)};
+  private readonly look=new THREE.Vector3();
+  private animationFrame = 0;
+  private playerColor: Color = 'w';
+  private handler: SelectHandler | null = null;
+  private selected: Square | null = null;
+  private legal = new Set<Square>();
+  private lastMove: [Square, Square] | null = null;
+
+  constructor(private readonly mount: HTMLElement,private readonly audio:GameAudio) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, innerWidth < 700 ? 1.5 : 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.domElement.id = 'chess-canvas';
+    this.renderer.domElement.tabIndex = 0;
+    this.renderer.domElement.setAttribute('aria-label', 'Тривимірна шахова дошка. Клацніть фігуру, потім поле призначення.');
+    mount.append(this.renderer.domElement);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.enablePan = false;
+    this.controls.minDistance = 9;
+    this.controls.maxDistance = 60;
+    this.controls.minPolarAngle = 0.35;
+    this.controls.maxPolarAngle = 1.28;
+    this.controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+    this.controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
+    this.camera.position.set(7.7, 9.5, 10.4);
+    this.controls.target.set(0, 0.25, 0);
+    this.scene.add(this.root, this.decor, this.effects);
+    this.createEnvironment();
+    this.createBoard();
+    this.bindInput();
+    this.resize();
+    this.resetCamera();
+    new ResizeObserver(() => this.resize()).observe(mount);
+    this.animate();
+  }
+
+  onSelect(handler: SelectHandler): void { this.handler = handler; }
+  setPlayerColor(color: Color): void { this.playerColor = color; this.resetCamera(); }
+
+  private createEnvironment(): void {
+    this.scene.background=this.skies.sunset;
+    this.scene.fog = new THREE.Fog(0x879eac, 18, 45);
+    const rimLight=new THREE.DirectionalLight(0xb8dbff,1.66);
+    rimLight.position.set(4,6,-5);this.scene.add(rimLight);
+    const hemi = new THREE.HemisphereLight(0xb9d3dc, 0x26313b, 1.65);
+    this.scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffc98d, 3.2);
+    sun.position.set(-7, 12, 8);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(innerWidth < 700 ? 1024 : 2048, innerWidth < 700 ? 1024 : 2048);
+    sun.shadow.camera.left = -7; sun.shadow.camera.right = 7; sun.shadow.camera.top = 7; sun.shadow.camera.bottom = -7;
+    sun.shadow.camera.near = 2; sun.shadow.camera.far = 28;
+    sun.shadow.bias = -0.00045; sun.shadow.normalBias = 0.025;
+    this.scene.add(sun);
+
+    const stone = new THREE.Mesh(
+      new THREE.BoxGeometry(10.08,.55,10.08),
+      new THREE.MeshStandardMaterial({ color: 0x59666b, roughness: 0.92 }),
+    );
+    stone.position.y = -0.55; stone.receiveShadow = true; this.decor.add(stone);
+  }
+
+  private createBoard(): void {
+    walnut(this.root);
+    const frameMat = new THREE.MeshStandardMaterial({ color: PALETTE.frame, roughness: 0.62 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: PALETTE.brass, roughness: 0.3, metalness: 0.85 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(9.25, 0.38, 9.25), frameMat);
+    base.position.y = -0.23; base.castShadow = true; base.receiveShadow = true; this.root.add(base);
+    for(let i=0;i<4;i++){
+      const side=new THREE.Group();side.rotation.y=i*Math.PI/2;this.root.add(side);
+      const brass=surface(0xdca862,.32);
+      for(const z of [4.23,4.52]){
+        cord(side,brass,.012,[-z,.001,z],[0,.001,z],[z,.001,z]);
+      }
+      const deco=new THREE.Mesh(carved([[-.16,0],[0,.16],[.16,0],[0,-.16]],.018,.006),brass);
+      deco.rotation.x=-Math.PI/2;deco.position.set(4.375,.008,4.375);side.add(deco);
+    }
+    const inlay = new THREE.Mesh(new THREE.BoxGeometry(8.36, 0.07, 8.36), brassMat);
+    inlay.position.y = 0.002; inlay.receiveShadow = true; this.root.add(inlay);
+    for (let file = 0; file < 8; file += 1) {
+      for (let rank = 1; rank <= 8; rank += 1) {
+        const square = `${FILES[file]}${rank}` as Square;
+        const material = new THREE.MeshStandardMaterial({
+          color: isLightSquare(square) ? PALETTE.light : PALETTE.dark,
+          roughness: isLightSquare(square) ? 0.58 : 0.72,
+          emissive: 0x000000,
+        });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.995, 0.11, 0.995), material);
+        const { x, z } = squareToWorld(square); mesh.position.set(x, 0.055, z);
+        mesh.receiveShadow = true; mesh.userData.square = square;
+        this.boardMeshes.set(square, mesh); this.root.add(mesh);
+      }
+    }
+  }
+
+  sync(game: Chess): void {
+    if(this.still){release(this.still);this.still=undefined}
+    this.effects.clear();
+    for(const piece of this.pieces.values()){
+      piece.removeFromParent();
+      const spare=this.pool.get(piece.userData.key)??[];
+      spare.push(piece);this.pool.set(piece.userData.key,spare);
+    }
+    this.pieces.clear();
+    this.checked=null;
+    this.idle=performance.now();
+    const inCheck=game.inCheck();
+    for (let file = 0; file < 8; file += 1) {
+      for (let rank = 1; rank <= 8; rank += 1) {
+        const square = `${FILES[file]}${rank}` as Square;
+        const piece = game.get(square);
+        if (!piece) continue;
+        const key=piece.color+piece.type;
+        const model=this.pool.get(key)?.pop()??figure(piece.type,piece.color);
+        if(!this.actors.has(model))this.actors.set(model,expression(model,piece.type,file+rank*8));
+        model.scale.setScalar(.92);model.visible=true;model.userData.key=key;
+        model.userData.mood=null;
+        if(inCheck && piece.type==='k' && piece.color===game.turn())this.checked=square;
+        const { x, z } = squareToWorld(square);
+        model.position.set(x, 0.11, z);
+        model.rotation.set(0,piece.color==='w'?0:Math.PI,0);
+        model.userData.square = square; model.userData.type = piece.type;
+        model.traverse((child) => { child.userData.pieceRoot = model; });
+        this.pieces.set(square, model); this.root.add(model);
+      }
+    }
+  }
+
+  private createPiece(type:PieceSymbol,color:Color){return figure(type,color);}
+
+  private emote(now:number){
+    const time=this.reduced.matches && !this.cinema?0:now/1000;
+    for(const [sq,p] of this.pieces){
+      if(!p.parent||!p.visible)continue;
+      const mood:Mood=p.userData.mood??(this.checked===sq?'check':this.selected===sq?'alert':
+        this.legal.has(sq)?'shock':this.lastMove?.[1]===sq&&now<this.celebration?'happy':
+        now-this.idle>15000&&p.userData.type==='p'?'sleep':'idle');
+      const angle=Math.atan2(this.camera.position.x-p.position.x,this.camera.position.z-p.position.z);
+      this.actors.get(p)?.(time,angle,mood);
+      if(!this.filming&&!this.advance&&!this.still){
+        p.rotation.z=mood==='check'?.055*Math.sin(time*34):mood==='sleep'?.105*Math.sin(time*2):0;
+        p.position.y=.11+(mood==='happy'&&time?.106*Math.abs(Math.sin((this.celebration-now)*.009)):0);
+      }
+    }
+  }
+
+  preview(kind:Exit|'court'|'throne'|'move'|'jump'|'emotions',color:Color,piece:PieceSymbol,play=true){
+    const demo=new Chess();
+    if(kind!=='court'&&kind!=='throne'){
+      demo.clear();
+      demo.put({type:kind==='jump'?'n':kind==='move'?'p':kind==='emotions'?piece:'r',color},'e4');
+      if(kind!=='jump'&&kind!=='move'&&kind!=='emotions') demo.put({type:piece,color:color==='w'?'b':'w'},'e5');
+    }
+    this.sync(demo);this.setHighlights(null,[],null);
+    const aspect=Math.min(1,this.camera.aspect);
+    if(!play){
+      if(kind==='court'||kind==='throne')return Promise.resolve();
+      const victim=this.pieces.get('e5');
+      const dir=this.direction();
+      if(victim && specials.includes(kind as Special)){
+        const stage=this.still=new THREE.Group();
+        stage.position.copy(victim.position);
+        stage.rotation.y=Math.atan2(dir.x,dir.z);this.effects.add(stage);
+        const sample={ufo:.41,piano:.331,balloon:.38,magic:.7,whale:.49};
+        buildAct(kind as Special,stage,victim).pose(sample[kind as Special]);
+        victim.userData.mood='shock';
+        this.controls.target.set(.5,kind==='balloon'?1.64:1.28,-.5);
+        dir.y=.38;
+      }else this.controls.target.set(.5,.71,kind==='emotions'?.5:0);
+      this.controls.minDistance=2.5;
+      this.camera.position.copy(this.controls.target).add(dir.setLength((kind==='emotions'?3.2:6)/aspect));
+      this.controls.update();
+      return Promise.resolve();
+    }
+    if(kind==='emotions'){
+      const actor=this.pieces.get('e4')!;
+      const moods:Mood[]=['idle','alert','shock','check','happy','sleep'];
+      return this.tween(5400,t=>{
+        const beat=t*6;
+        const mood=moods[Math.min(5,Math.floor(beat))];
+        actor.userData.mood=mood;
+        actor.rotation.z=mood==='check'?.09*Math.sin(t*152):mood==='sleep'?.16*Math.sin(t*13):0;
+        actor.position.y=.11+(mood==='happy'?.21*Math.abs(Math.sin(beat*Math.PI*2)):0);
+      },[[.19,'step'],[.34,'pop'],[.5,'check'],[.68,'chime'],[.87,'sigh']]);
+    }
+    if(kind==='court'||kind==='throne')return this.playVictory(kind==='court'?'w':'b');
+    if(kind==='jump'||kind==='move')return this.animateMove('e4',kind==='jump'?'f6':color==='w'?'e5':'e3').then(()=>this.audio.play('move'));
+    return this.animateCapture('e4','e5',color,false,kind);
+  }
+
+  private createAbsurdWeapon(color: Color): THREE.Group {
+    const weapon = new THREE.Group();
+    if (color === 'w') {
+      const wood = new THREE.MeshStandardMaterial({ color:0x995332,roughness:.82 });
+      const club = new THREE.Mesh(new THREE.CapsuleGeometry(.09,.72,4,7),wood);
+      club.position.y=.36;
+      const knot = new THREE.Mesh(new THREE.DodecahedronGeometry(.15,0),wood);
+      knot.position.y=.78;
+      weapon.add(club,knot); weapon.userData.kind='club';
+    } else {
+      const metal = new THREE.MeshStandardMaterial({ color: 0x171b20, metalness: .75, roughness: .3 });
+      const barrel = new THREE.Mesh(new THREE.BoxGeometry(.13,.13,.48),metal); barrel.position.z=.17;
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(.12,.28,.16),metal); grip.position.set(0,-.16,0); grip.rotation.x=-.3;
+      const orangeTip = new THREE.Mesh(new THREE.BoxGeometry(.14,.14,.045),new THREE.MeshStandardMaterial({color:0xe98e36,emissive:0x5a2100})); orangeTip.position.z=.43;
+      const sight = new THREE.Mesh(new THREE.BoxGeometry(.04,.05,.08),metal); sight.position.set(0,.09,.16);
+      const flash = new THREE.Mesh(new THREE.ConeGeometry(.18,.42,7),new THREE.MeshBasicMaterial({color:0xffd45c,transparent:true,opacity:.9})); flash.position.z=.67; flash.rotation.x=Math.PI/2; flash.scale.setScalar(.001); flash.userData.flash=true;
+      weapon.add(barrel,grip,orangeTip,sight,flash); weapon.userData.kind='pistol';
+    }
+    weapon.traverse(object=>{if(object instanceof THREE.Mesh)object.castShadow=true;});
+    return weapon;
+  }
+
+  setHighlights(selected: Square | null, legal: Square[], last?: [Square, Square] | null): void {
+    if(last && last!==this.lastMove)this.celebration=performance.now()+1050;
+    this.idle=performance.now();
+    this.selected = selected; this.legal = new Set(legal); if (last !== undefined) this.lastMove = last;
+    for (const [square, mesh] of this.boardMeshes) {
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      material.color.setHex(isLightSquare(square) ? PALETTE.light : PALETTE.dark);
+      material.emissive.setHex(0x000000);
+      if (this.lastMove?.includes(square)) material.emissive.setHex(0x3c2a16);
+      if (this.legal.has(square)) material.emissive.setHex(this.pieces.has(square) ? 0x6a2b22 : 0x244d38);
+      if (square === this.selected) material.emissive.setHex(0x8c672d);
+    }
+  }
+
+  private advance?: (now:number)=>void;
+  private restoreView?: ()=>void;
+  private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  get filming() { return !!this.restoreView; }
+
+  private direction() {
+    const dir = this.camera.position.clone().sub(this.controls.target);
+    dir.y = 0;
+    return dir.normalize().setY(.94).normalize();
+  }
+
+  private async film<T>(action:()=>Promise<T>) {
+    const position = this.camera.position.clone(), target = this.controls.target.clone();
+    const rotation = this.camera.quaternion.clone();
+    this.controls.enabled = false;
+    this.restoreView = () => {
+      this.camera.position.copy(position);
+      this.camera.quaternion.copy(rotation);
+      this.controls.enabled = true;
+      this.restoreView = undefined;
+    };
+    try {
+      const result = await action();
+      const end = this.camera.position.clone(), orientation = this.camera.quaternion.clone();
+      await this.tween(740,t=>{
+        const u = t*t*(3-2*t);
+        this.camera.position.lerpVectors(end,position,u);
+        this.camera.quaternion.slerpQuaternions(orientation,rotation,u);
+      });
+      return result;
+    } finally {
+      this.controls.target.copy(target);
+      this.restoreView();
+    }
+  }
+
+  private view(center:THREE.Vector3, offset:THREE.Vector3) {
+    this.camera.position.copy(center).add(offset);
+    this.camera.lookAt(center);
+  }
+
+  private async approach(center:THREE.Vector3, offset:THREE.Vector3, duration:number) {
+    const start = this.camera.position.clone(), rotation = this.camera.quaternion.clone();
+    const end = center.clone().add(offset);
+    const orientation = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().lookAt(end,center,this.camera.up));
+    await this.tween(duration,t=>{
+      const u = t*t*(3-2*t);
+      this.camera.position.lerpVectors(start,end,u);
+      this.camera.quaternion.slerpQuaternions(rotation,orientation,u);
+    });
+  }
+
+  async animateMove(from: Square, to: Square): Promise<void> {
+    const piece=this.pieces.get(from);if(!piece||(this.reduced.matches&&!this.cinema))return;
+    const start = piece.position.clone(); const endPos = squareToWorld(to); const duration = piece.userData.type === 'n' ? 520 : 330;
+    await this.tween(duration,t=>{
+        const smooth = t*t*(3-2*t);
+        piece.position.x = THREE.MathUtils.lerp(start.x, endPos.x, smooth);
+        piece.position.z = THREE.MathUtils.lerp(start.z, endPos.z, smooth);
+        piece.position.y = 0.11 + Math.sin(Math.PI * t) * (piece.userData.type === 'n' ? .85 : .3);
+    });
+  }
+
+  async animateCapture(from:Square,to:Square,capturer:Color,enPassant=false,forced?:Exit):Promise<Exit|null>{
+    const captureSquare = enPassant ? `${to[0]}${from[1]}` as Square : to;
+    const victim = this.pieces.get(captureSquare), attacker = this.pieces.get(from);
+    if(!victim||!attacker||(this.reduced.matches&&!this.cinema))return null;
+    const kind=forced??chooseExit(capturer==='w');
+    victim.userData.mood='shock';attacker.userData.mood='alert';
+    return this.film(async()=>{
+      const origin = attacker.position.clone(), focus = victim.position.clone().setY(.85);
+      if(capturer==='w' && origin.distanceTo(victim.position)>1.05){
+        const near=victim.position.clone().add(origin.clone().sub(victim.position).setLength(1));
+        const jump=attacker.userData.type==='n';
+        await this.tween(jump?550:440,t=>{
+          attacker.position.lerpVectors(origin,near,THREE.MathUtils.smoothstep(t,.12,.88));
+          attacker.position.y+=(jump?1.8:.23)*Math.sin(Math.PI*t);
+        });
+      }
+      const middle = attacker.position.clone().lerp(focus,.5).setY(.95);
+      const dir = this.direction();
+      const aspect = Math.min(1,this.camera.aspect);
+      const delta=attacker.position.clone().sub(victim.position);
+      const horizontal=Math.abs(delta.dot(new THREE.Vector3(dir.z,0,-dir.x).normalize()));
+      const depth=Math.abs(delta.dot(dir));
+      const distance=depth*.5+Math.max((horizontal*.5+.8)/aspect,depth*.47+1)/.31;
+      const close = dir.clone().multiplyScalar(5.4/aspect);
+      await this.approach(middle,dir.clone().multiplyScalar(Math.max(5.4/aspect,distance)),680);
+      await this.animateAttack(from,captureSquare,capturer);
+      await this.approach(focus,close,390);
+      if(kind==='pterodactyl') await this.pterodactylAbduction(victim,dir);
+      else if(kind==='police') await this.policeArrest(victim,dir);
+      else if(kind==='trapdoor')await this.trapdoorExit(victim);
+      else await this.special(kind,victim,dir);
+      attacker.userData.mood='happy';
+      await this.approach(middle,dir.clone().multiplyScalar(Math.max(5.4/aspect,distance)),530);
+      await this.animateMove(from,to);
+      return kind;
+    });
+  }
+
+  private async special(kind:Special,victim:THREE.Group,dir:THREE.Vector3){
+    const stage=new THREE.Group();
+    stage.position.copy(victim.position);stage.rotation.y=Math.atan2(dir.x,dir.z);
+    this.effects.add(stage);
+    try{
+      const act=buildAct(kind,stage,victim);
+      const focus=stage.position.clone(),offset=dir.clone();
+      const aspect=Math.min(1,this.camera.aspect);
+      await this.tween(2850,t=>{
+        const zoom=THREE.MathUtils.smoothstep(t,0,.24);
+        const height={balloon:1.67,ufo:1.38,whale:1.1,piano:.79,magic:.72}[kind];
+        const distance={balloon:5.75,ufo:5.23,whale:5.32,piano:4.7,magic:3.85}[kind];
+        focus.y=THREE.MathUtils.lerp(.85,height,zoom);
+        offset.copy(dir).setY(dir.y-.38*zoom).normalize().multiplyScalar(THREE.MathUtils.lerp(5.4,distance,zoom)/aspect);
+        offset.applyAxisAngle(new THREE.Vector3(0,1,0),kind==='piano'?.55*zoom:0);
+        this.view(focus,offset);
+        act.pose(t);
+      },act.cues);
+    }finally{release(stage);victim.removeFromParent();}
+  }
+
+  private async animateAttack(from: Square, targetSquare: Square, capturer: Color): Promise<void> {
+    const actor=this.pieces.get(from), victim=this.pieces.get(targetSquare);
+    if(!actor || !victim) return;
+    const prop=this.createAbsurdWeapon(capturer);
+    const flash=prop.children.find(child=>child.userData.flash);
+    const forward=victim.position.clone().sub(actor.position).normalize();
+    const tiltAxis=new THREE.Vector3(forward.z,0,-forward.x);
+    const side=tiltAxis.clone();
+    if(side.dot(this.direction())<0) side.negate();
+    const hit=victim.position.clone();
+    hit.y+=new THREE.Box3().setFromObject(victim).getSize(new THREE.Vector3()).y*.82;
+    const impact=new THREE.Mesh(new THREE.IcosahedronGeometry(.14,0),
+      new THREE.MeshBasicMaterial({color:0xffce52,transparent:true,opacity:0}));
+    impact.position.copy(hit);
+    this.effects.add(prop,impact);
+    const white=capturer==='w', base=victim.quaternion.clone();
+    const restingRotation=victim.rotation.clone();
+    const direction=new THREE.Vector3(), up=new THREE.Vector3(0,1,0);
+    const smooth=THREE.MathUtils.smoothstep;
+    try {
+      await this.tween(white?1150:1080,t=>{
+        const draw=smooth(t,0,.32), hide=smooth(t,.79,1);
+        const visible=draw*(1-hide);
+        const pulse=Math.sin(Math.PI*smooth(t,.59,.78));
+        prop.scale.setScalar(smooth(t,0,.18)*(1-smooth(t,.87,1)));
+        prop.position.copy(actor.position).addScaledVector(side,.36+.09*Math.sin(draw*Math.PI));
+        if(white){
+          prop.position.addScaledVector(forward,(-.08+.36*smooth(t,.38,.59))*visible);
+          prop.position.y=THREE.MathUtils.lerp(.4,hit.y+.14,visible);
+          direction.subVectors(hit,prop.position).normalize();
+          const swing=smooth(t,.395,.60);
+          const angle=.4-.92*smooth(t,.08,.39)+2.26*swing-.94*smooth(t,.63,.95);
+          direction.y=0;
+          direction.normalize().multiplyScalar(Math.sin(angle)).addScaledVector(up,Math.cos(angle));
+          prop.quaternion.setFromUnitVectors(up,direction);
+        } else {
+          prop.position.y+=.27+.54*visible+.13*Math.sin(visible*Math.PI);
+          prop.position.addScaledVector(forward,-.24+.32*visible-.1*pulse);
+          prop.rotation.set(.95*(1-visible)-.18*pulse,Math.atan2(forward.x,forward.z),
+            -.42*(1-visible),'YXZ');
+          if(flash) flash.scale.setScalar(pulse);
+        }
+        impact.material.opacity=pulse;
+        impact.scale.setScalar(1+1.6*pulse);
+        victim.quaternion.setFromAxisAngle(tiltAxis,.21*pulse).multiply(base);
+      },white?[[.39,'swing'],[.59,'bonk']]:[[.09,'draw'],[.59,'pop']]);
+    } finally {
+      // Keep the original Euler representation for the next scene's local tilt.
+      victim.rotation.copy(restingRotation);
+      this.effects.remove(prop,impact);
+      for(const root of [prop,impact]) root.traverse(node=>{
+        if(node instanceof THREE.Mesh){node.geometry.dispose(); node.material.dispose();}
+      });
+    }
+  }
+
+  private createPterodactyl(): THREE.Group {
+    const creature = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color:0x8e4e72,roughness:.72,side:THREE.DoubleSide });
+    const body=new THREE.Mesh(new THREE.DodecahedronGeometry(.27),skin);
+    body.scale.set(1,.86,2.7); body.castShadow=true;
+    const head=new THREE.Mesh(new THREE.DodecahedronGeometry(.24),skin);
+    head.position.set(0,.085,.77);
+    const crest=new THREE.Mesh(new THREE.ConeGeometry(.145,.61,6),skin);
+    crest.rotation.x=-1; crest.position.set(0,.255,.53);
+    creature.add(body,head);
+    const wingGeometry=carved([[0,.29],[.67,.67],[1.35,.49],[2.28,-.38],[1.43,-.14],[1.04,-.31],[.82,-.18],[.46,-.39],[0,-.32]],.036,.009);
+    wingGeometry.rotateX(Math.PI/2);
+    const left=new THREE.Group();
+    left.add(new THREE.Mesh(wingGeometry,skin));
+    for(const [x,z] of [[2.28,-.38],[1.04,-.31],[.46,-.39]] as const)
+      cord(left,surface(0xe4a066),.025,[0,.04,.16],[.64,.046,.53],[x,.04,z]);
+    const right=left.clone();right.scale.x=-1;creature.add(left,right);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(.12,.55,5),new THREE.MeshStandardMaterial({color:0xe4b65f})); beak.position.z=1.25; beak.rotation.x=Math.PI/2; creature.add(beak);
+    beak.position.set(0,.065,1.14);
+    creature.add(crest);
+    const eyes=new THREE.MeshBasicMaterial({color:0xffe6a3});
+    const pupil=new THREE.MeshBasicMaterial({color:0x261529});
+    for(const sign of [-1,1]){
+      const eye=new THREE.Mesh(new THREE.SphereGeometry(.073,8,6),eyes);
+      eye.position.set(.19*sign,.14,.82);
+      const dot=new THREE.Mesh(new THREE.SphereGeometry(.038,7,5),pupil);
+      dot.position.set(.244*sign,.14,.85);
+      const claw=new THREE.Mesh(new THREE.ConeGeometry(.07,.24,5),eyes);
+      claw.rotation.x=Math.PI; claw.position.set(.105*sign,-.195,0);
+      creature.add(eye,dot,claw);
+    }
+    creature.scale.setScalar(.85); return creature;
+  }
+
+  private async pterodactylAbduction(victim: THREE.Group, dir: THREE.Vector3): Promise<void> {
+    const bird=this.createPterodactyl(), target=victim.position.clone();
+    const right=new THREE.Vector3(dir.z,0,-dir.x).normalize();
+    const clearance=new THREE.Box3().setFromObject(victim).getSize(new THREE.Vector3()).y+.22;
+    const yaw=victim.rotation.y;
+    const center=target.clone(), offset=new THREE.Vector3();
+    const wings=bird.children.slice(2,4);
+    this.effects.add(bird);
+    await this.tween(2050,t=>{
+      const arrive=THREE.MathUtils.smoothstep(t,0,.49);
+      const lift=THREE.MathUtils.smoothstep(t,.52,1);
+      const travel=6*(arrive-1)+4*lift;
+      bird.position.copy(target).addScaledVector(right,travel);
+      bird.position.y+=clearance+2.7*(1-arrive)**2+3.4*lift*lift;
+      // Model faces +Z. The slope is the derivative of height along the flight path.
+      bird.rotation.set(-Math.atan(.9*(arrive-1)+1.7*lift),Math.atan2(right.x,right.z),0,'YXZ');
+      wings.forEach((wing,i)=>wing.rotation.z=(i?-1:1)*Math.sin(t*32)*.46);
+      victim.position.copy(target).addScaledVector(right,4*lift);
+      victim.position.y+=3.4*lift*lift;
+      victim.rotation.y=yaw+.22*Math.sin(lift*Math.PI*2);
+      center.copy(victim.position);
+      center.y+=THREE.MathUtils.lerp(.74,clearance*.6,arrive);
+      this.view(center,offset.copy(dir).multiplyScalar((5.4+1.7*arrive)/Math.min(1,this.camera.aspect)));
+    },[[.02,'flap'],[.12,'cry'],[.23,'flap'],[.43,'flap'],[.63,'flap'],[.82,'flap']]);
+    victim.removeFromParent();
+    release(bird);
+  }
+
+  private async policeArrest(victim:THREE.Group,dir:THREE.Vector3){
+    const pair=[officer(-1),officer(1)];
+    const origin=victim.position.clone();
+    const front=dir.clone().setY(0).normalize();
+    const right=new THREE.Vector3(front.z,0,-front.x);
+    const yaw=Math.atan2(front.x,front.z);
+    const light=new THREE.PointLight(0x397cff,0,2.4);
+    this.effects.add(light,...pair.map(p=>p.root));
+    const smooth=THREE.MathUtils.smoothstep;
+    const center=origin.clone(), offset=dir.clone().multiplyScalar(5.4/Math.min(1,this.camera.aspect));
+    try{
+      await this.tween(2850,t=>{
+        const arrive=smooth(t,0,.37),turn=smooth(t,.31,.48);
+        const grip=smooth(t,.44,.55),out=smooth(t,.59,1);
+        const run=Math.min(1,Math.sin(arrive*Math.PI)*2.8+Math.sin(out*Math.PI)*3);
+        const phase=Math.PI*(5*arrive+7*out);
+        const blink=.5+.5*Math.cos(t*10*Math.PI);
+        center.copy(origin).addScaledVector(front,out*3.4);
+        victim.position.copy(center);
+        victim.position.y+=.21*grip+.05*run*Math.abs(Math.sin(phase));
+        victim.rotation.z=.095*grip*Math.sin(phase);
+        for(const {root,pose,sign} of pair){
+          root.position.copy(center).addScaledVector(right,sign*(.625+2.55*(1-arrive)));
+          root.position.addScaledVector(front,-.32*(1-arrive));
+          root.rotation.y=yaw-sign*(1-turn)*1.44;
+          pose(phase+sign*.2,run,grip,sign<0?blink:1-blink);
+        }
+        light.position.copy(center).addScaledVector(right,.6*(1-2*blink));
+        light.position.y+=1.3;
+        light.color.setHex(blink>.5?0x317aff:0xff3850);
+        light.intensity=arrive*(1-out)*2;
+        center.addScaledVector(front,-out*out*out*2.35).setY(.85);
+        this.view(center,offset);
+      },[[0,'siren'],[.09,'step'],[.16,'step'],[.23,'step'],[.3,'step'],
+        [.36,'whistle'],[.51,'cuffs'],[.6,'siren'],[.68,'step'],[.74,'step'],
+        [.79,'step'],[.84,'step'],[.9,'step']]);
+    }finally{
+      victim.removeFromParent();
+      for(const {root} of pair) root.traverse(node=>{
+        if(node instanceof THREE.Mesh){node.geometry.dispose();node.material.dispose();}
+      });
+      this.effects.clear();
+    }
+  }
+
+  private async trapdoorExit(victim: THREE.Group): Promise<void> {
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.45,.08,6,16),new THREE.MeshStandardMaterial({color:0xffb33e,emissive:0x733000})); ring.rotation.x=Math.PI/2; ring.position.copy(victim.position); ring.position.y=.12; this.effects.add(ring);
+    const startY=victim.position.y; await this.tween(720,(t)=>{victim.rotation.y=t*Math.PI*5; victim.scale.setScalar(THREE.MathUtils.lerp(.92,.03,t)); victim.position.y=startY-Math.pow(t,2)*.7; ring.scale.setScalar(1+Math.sin(t*Math.PI)*.45);},[[0,'portal'],[.84,'pop']]);
+    this.root.remove(victim);release(ring);
+  }
+
+  async playVictory(winner:Color): Promise<void> {
+    if(this.reduced.matches&&!this.cinema) return;
+    const court=new THREE.Group();
+    const dir=this.direction();
+    const aspect=Math.min(1,this.camera.aspect);
+    this.pieces.forEach(p=>p.visible=false);
+    this.effects.add(court);
+    try {
+      await this.film(async()=>{
+        if(winner==='b'){
+          const throne=new THREE.Group();
+          const seat=new THREE.MeshStandardMaterial({color:0x962452});
+          const gold=new THREE.MeshStandardMaterial({color:0xffbd4a});
+          const chair=(w:number,h:number,d:number,x:number,y:number,z:number,mat:THREE.Material)=>{
+            const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+            m.position.set(x,y,z); throne.add(m);
+          };
+          chair(1,.17,.92,0,.24,0,seat);
+          chair(1,1.12,.13,0,.72,-.44,seat);
+          for(const x of [-.48,.48]){
+            chair(.09,1.45,.1,x,.73,-.44,gold);
+            chair(.09,.6,.1,x,.3,.38,gold);
+            chair(.13,.1,.95,x,.61,0,gold);
+          }
+          const king=this.createPiece('k','w');
+          king.position.y=.325; throne.add(king);
+          throne.rotation.y=Math.atan2(dir.x,dir.z);
+          throne.position.y=.11; court.add(throne);
+          await this.approach(new THREE.Vector3(0,1,0),dir.clone().multiplyScalar(5.4/aspect),750);
+          this.audio.play('throne');
+          await this.pterodactylAbduction(throne,dir);
+          return;
+        }
+        court.rotation.y=Math.atan2(dir.x,dir.z);
+        const pose=courtroom(court,this.createPiece('k','w'),this.createPiece('k','b'));
+        const center=new THREE.Vector3(0,1.43,0);
+        const offset=dir.clone().setY(.22).normalize();
+        const wide=Math.max(6.6,8.55/this.camera.aspect);
+        pose(0);
+        await this.approach(center,offset.clone().multiplyScalar(wide),720);
+        const right=new THREE.Vector3(dir.z,0,-dir.x).normalize();
+        const aim=new THREE.Vector3(), arm=new THREE.Vector3();
+        await this.tween(4700,t=>{
+          pose(t);
+          const push=THREE.MathUtils.smoothstep(t,.465,.81);
+          const shake=.064*Math.sin(THREE.MathUtils.smoothstep(t,.45,.53)*Math.PI*2);
+          aim.copy(center).addScaledVector(right,push).addScaledVector(dir,.33*push);
+          aim.y+=shake-.21*push;
+          arm.copy(offset).multiplyScalar(THREE.MathUtils.lerp(wide,Math.max(4.65,3.55/aspect),push));
+          this.view(aim,arm);
+        },[[.22,'gavel'],[.32,'swing'],[.45,'clang'],[.58,'step'],[.65,'step'],
+           [.72,'slam'],[.85,'cuffs'],[.88,'sigh']]);
+      });
+    } finally {
+      this.pieces.forEach(p=>p.visible=true);
+      const materials=new Set<THREE.Material>();
+      court.traverse(node=>{
+        if(node instanceof THREE.Mesh){
+          node.geometry.dispose();
+          materials.add(node.material);
+        }
+      });
+      materials.forEach(m=>m.dispose());
+      this.effects.clear();
+    }
+  }
+
+  private async tween(duration:number,update:(t:number)=>void,cues:[number,Cue][]=[]):Promise<void>{
+    let next=0;
+    const writer=this.frameWriter;
+    if(writer){
+      const start=writer.time;
+      do{
+        const t=Math.min(1,(writer.time-start)/duration);
+        while(next<cues.length && cues[next]![0]<=t)this.audio.play(cues[next++]![1]);
+        update(t);
+        this.draw(writer.time);
+        await writer.frame(this.canvas);
+        if(t===1)return;
+      }while(true);
+    }
+    return new Promise(resolve=>{
+      const start=performance.now();
+      this.advance=now=>{
+        const t=THREE.MathUtils.clamp((now-start)/duration,0,1);
+        while(next<cues.length && cues[next]![0]<=t){
+          const [at,sound]=cues[next++]!;
+          if(sound!=='step'||t-at<.08) this.audio.play(sound);
+        }
+        update(t);
+        if(t===1){ this.advance=undefined; resolve(); }
+      };
+    });
+  }
+
+  setTheme(theme: 'sunset' | 'blue'): void {
+    this.scene.background=this.skies[theme];
+    this.scene.fog = new THREE.Fog(theme === 'blue' ? 0x31475a : PALETTE.sky, 18, 45);
+    this.renderer.toneMappingExposure = theme === 'blue' ? .78 : 1.05;
+  }
+
+  resetCamera(): void {
+    this.controls.minDistance=9;
+    const side = this.playerColor === 'w' ? 1 : -1;
+    this.controls.target.set(0,.25,0);
+    this.camera.position.set(7.7*side,9.25,10.4*side).setLength(this.boardDistance()).add(this.controls.target);
+    this.controls.update();
+  }
+  topCamera(): void { this.camera.position.set(0, 14.5, .01); this.controls.target.set(0,0,0); this.controls.update(); }
+  flipCamera(): void { this.camera.position.x *= -1; this.camera.position.z *= -1; this.controls.update(); }
+
+  private boardDistance(){
+    return Math.max(16.9,20.1/this.camera.aspect);
+  }
+  private bindInput(): void {
+    this.renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
+    this.renderer.domElement.addEventListener('pointerup', (event) => {
+      if (event.button !== 0 || !this.handler) return;
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects([...this.pieces.values(), ...this.boardMeshes.values()], true);
+      for (const hit of hits) {
+        const root = hit.object.userData.pieceRoot as THREE.Group | undefined;
+        const square = (root?.userData.square ?? hit.object.userData.square) as Square | undefined;
+        if (square) { this.handler(square); return; }
+      }
+      const point = new THREE.Plane(new THREE.Vector3(0,1,0),0).intersectLine(new THREE.Line3(this.camera.position, this.raycaster.ray.at(50,new THREE.Vector3())),new THREE.Vector3());
+      if (point) { const square=worldToSquare(point.x,point.z); if(square) this.handler(square); }
+    });
+    this.renderer.domElement.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') this.setHighlights(null, []);
+    });
+  }
+
+  private resize(): void {
+    if(this.frameWriter)return;
+    const width = Math.max(1, this.mount.clientWidth); const height = Math.max(1, this.mount.clientHeight);
+    const old=this.boardDistance();
+    this.camera.aspect=width/height;
+    if(!this.filming){
+      const offset=this.camera.position.clone().sub(this.controls.target);
+      this.camera.position.copy(this.controls.target).add(offset.multiplyScalar(this.boardDistance()/old));
+    }
+    this.camera.fov=39;
+    this.camera.updateProjectionMatrix();this.renderer.setSize(width,height,false);
+  }
+  private animate = (): void => {
+    this.animationFrame = requestAnimationFrame(this.animate);
+    if(this.frameWriter)return;
+    this.advance?.(performance.now());
+    if(!this.filming) this.controls.update();
+    this.draw(performance.now());
+  };
+  private draw(time:number){
+    this.emote(time);
+    const map=this.scene.background as THREE.CanvasTexture;
+    this.camera.getWorldDirection(this.look);
+    map.repeat.x=Math.min(1,this.camera.aspect*.24);
+    map.offset.x=Math.atan2(this.look.x,-this.look.z)/(2*Math.PI)-map.repeat.x*.5;
+    this.renderer.render(this.scene,this.camera);
+  };
+  dispose(): void { cancelAnimationFrame(this.animationFrame); this.controls.dispose(); this.skies.sunset.dispose(); this.skies.blue.dispose(); this.renderer.dispose(); }
+}
