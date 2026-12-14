@@ -1,16 +1,20 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Chess } from 'chess.js';
-import { chooseExit } from '../src/game/episodes.ts';
+import { fresh, play, side, timeout } from '../src/game/Match.ts';
 
 const day = 86400000;
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const reply = (data, status=200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
 
 export default {
-  fetch(request, env) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     if(request.headers.get('Origin') !== url.origin) return reply(null,403);
     const create = request.method === 'POST' && url.pathname === '/api/rooms';
+    if(create){
+      const key=request.headers.get('CF-Connecting-IP') || 'local';
+      if(!(await env.CREATE_LIMIT.limit({key})).success)return reply(null,429);
+    }
     const id = create ? crypto.randomUUID() : url.pathname.split('/').pop();
     if(!create && (url.pathname !== '/api/rooms/'+id || !uuid.test(id) ||
        request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')) return reply(null,404);
@@ -29,14 +33,25 @@ export class ChessRoom extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'));
     ctx.blockConcurrencyWhile(async()=>{
       this.room = await ctx.storage.get('room');
+      if(this.room && !this.room.round){
+        this.room={...fresh(),...this.room};
+      }
       for(const {uci} of this.room?.moves ?? []) this.chess.move(uci);
+      if(this.room && !this.room.end && this.chess.isGameOver()){
+        this.room.end={reason:'Партію завершено',winner:null};
+      }
     });
   }
 
   persist(){
     this.room.expires = Date.now()+day;
     this.ctx.storage.put('room',this.room);
-    this.ctx.storage.setAlarm(this.room.expires);
+    this.schedule();
+  }
+
+  schedule(){
+    const {start,clock,expires}=this.room;
+    this.ctx.storage.setAlarm(start===null?expires:Math.min(expires,start+clock[this.chess.turn()]));
   }
 
   fetch(request) {
@@ -45,7 +60,9 @@ export class ChessRoom extends DurableObject {
       const key = request.headers.get('X-Seat');
       const host = request.headers.get('X-Color');
       if(!uuid.test(key) || !['w','b'].includes(host) || this.room) return reply(null,400);
-      this.room = {host, seats:{[host]:key}, moves:[]};
+      const minutes=Number(request.headers.get('X-Minutes'));
+      if(![0,3,5,10].includes(minutes))return reply(null,400);
+      this.room = {host, seats:{[host]:key}, ...fresh(minutes)};
       this.persist();
       return reply({id:new URL(request.url).pathname.split('/').pop()},201);
     }
@@ -62,8 +79,10 @@ export class ChessRoom extends DurableObject {
     }
     if(!room.seats[color]){
       room.seats[color]=key;
+      if(room.minutes)room.start=Date.now();
       this.persist();
     }
+    if(timeout(room,this.chess,Date.now()))this.persist();
     for(const old of this.ctx.getWebSockets(color)) old.close(4001,'other tab');
     this.ctx.acceptWebSocket(socket,[color]);
     socket.serializeAttachment(color);
@@ -73,10 +92,10 @@ export class ChessRoom extends DurableObject {
 
   broadcast(exclude) {
     const clients = this.ctx.getWebSockets().filter(s=>s!==exclude && s.readyState===1);
-    const {seats,moves}=this.room;
+    const {seats,host,expires,...state}=this.room;
     for(const s of clients){
       const color=s.deserializeAttachment();
-      s.send(JSON.stringify({color, moves, ready:!!(seats.w && seats.b),
+      s.send(JSON.stringify({...state,color:side(color,state.round),now:Date.now(),ready:!!(seats.w && seats.b),
         connected:clients.some(other=>other.deserializeAttachment()!==color)}));
     }
   }
@@ -86,18 +105,10 @@ export class ChessRoom extends DurableObject {
     if(typeof raw!=='string'|| raw.length>128) return socket.close(1008,'invalid');
     let input;
     try{input=JSON.parse(raw);}catch{return socket.close(1008,'invalid');}
-    const {seats,moves}=this.room;
-    if(!seats.w || !seats.b || socket.deserializeAttachment()!==this.chess.turn() ||
-      input?.ply!==moves.length || typeof input.uci!=='string' ||
-      !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(input.uci) || this.chess.isGameOver()){
+    const {seats,round}=this.room;
+    if(!seats.w || !seats.b || !play(this.room,this.chess,side(socket.deserializeAttachment(),round),input,Date.now())){
       socket.send('invalid');return;
     }
-    let move;
-    try{
-      const u=input.uci;
-      move=this.chess.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
-    }catch{socket.send('invalid');return;}
-    moves.push({uci:move.lan,exit:move.captured?chooseExit(move.color==='w'):undefined});
     this.persist();
     this.broadcast();
   }
@@ -105,7 +116,11 @@ export class ChessRoom extends DurableObject {
   webSocketClose(socket){if(this.room)this.broadcast(socket);}
   webSocketError(socket){socket.close(1011,'connection error');}
   async alarm(){
-    if(this.room?.expires>Date.now())return;
+    if(this.room?.expires>Date.now()){
+      if(timeout(this.room,this.chess,Date.now())){this.persist();this.broadcast();}
+      else this.schedule();
+      return;
+    }
     for(const socket of this.ctx.getWebSockets())socket.close(4004,'expired');
     this.room=undefined;
     await this.ctx.storage.deleteAll();

@@ -7,8 +7,8 @@ export const titles:Record<Exit,string>={
   police:'Поліція • Шаховий арешт',trapdoor:'Пастка • Мінус поверх',pistol:'Пістолет • Хід чорних'
 };
 export function chooseExit(white:boolean,r=Math.random()):Exit{
-  if(!white)return 'pistol';
+
   if(r<.5)return 'pterodactyl';
-  if(r<.75)return 'police';
+  if(r<.75)return white || r<.625?'police':'trapdoor';
   return specials[Math.min(4,Math.floor((r-.75)*20+1e-8))]!;
 }

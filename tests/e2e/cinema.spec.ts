@@ -11,7 +11,8 @@ test('Кінотеатр записує сцену без зміни парті�
   await page.locator('#show').selectOption('pistol');
   await expect(page.locator('#cast')).toHaveValue('b');
   await page.locator('#show').selectOption('ufo');
-  await expect(page.locator('#cast')).toHaveValue('w');
+  await expect(page.locator('#cast')).toHaveValue('b');
+  await page.locator('#cast').selectOption('w');
   await page.locator('#record').click();
   const link=page.locator('#download');
   await expect(link).toBeVisible({timeout:170000});

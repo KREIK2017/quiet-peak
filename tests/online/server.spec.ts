@@ -29,12 +29,17 @@ test('сервер відхиляє ходи без черги, перевіря
     await Promise.all([read(a),read(b)]);
     send(a,'e4d5',2);
     const both=await Promise.all([read(a),read(b)]);
+    send(b,'d8d5',3);
+    const black=await Promise.all([read(a),read(b)]);
     a.send('ping');
     const pong=await read(a);
     a.close();b.close();
-    return {alone,wrong,illegal,stale,pong,states:both.map(s=>JSON.parse(s).moves)};
+    return {alone,wrong,illegal,stale,pong,states:both.map(s=>JSON.parse(s).moves),black:black.map(s=>JSON.parse(s).moves)};
   });
   expect(result).toMatchObject({alone:'invalid',wrong:'invalid',illegal:'invalid',stale:'invalid',pong:'pong'});
   expect(result.states[0]).toEqual(result.states[1]);
   expect(result.states[0][2]).toMatchObject({uci:'e4d5',exit:expect.any(String)});
+  expect(result.black[0]).toEqual(result.black[1]);
+  expect(result.black[0][3]).toMatchObject({uci:'d8d5',exit:expect.any(String)});
+  expect(result.black[0][3].exit).not.toBe('pistol');
 });

@@ -1,13 +1,14 @@
 import type {Color} from 'chess.js';
-import type {Exit} from './game/episodes';
+import {remaining,type Action,type Match} from './game/Match';
 
-export interface RoomState {
+export interface RoomState extends Match {
+  now:number;
   color:Color;
   connected:boolean;
   ready:boolean;
-  moves:{uci:string;exit?:Exit}[];
 }
 const prefix='quiet-peak-seat:';
+const recent=prefix+'recent';
 const roomUrl=(id:string)=>location.origin+location.pathname+'?room='+id;
 const terminal:Record<number,string>={
   4001:'Партію відкрито в іншій вкладці.',
@@ -21,12 +22,21 @@ export class Online {
   private retries=0;
   private id='';
   private key='';
+  private syncedAt=0;
   active=false;
   online=false;
   state?:RoomState;
 
   constructor(private update:(snapshot:RoomState)=>Promise<void>,private render:()=>void,
     private notify:(message:string)=>void){
+    const resume=document.getElementById('resume-room')!;
+    try{
+      const last=localStorage.getItem(recent);
+      if(last && localStorage.getItem(prefix+last)){
+        resume.hidden=false;
+        resume.onclick=()=>location.assign(roomUrl(last));
+      }
+    }catch{ /* Local play is still available. */ }
     const lobby=document.getElementById('lobby')!;
     const title=document.getElementById('lobby-title')!;
     const note=document.getElementById('lobby-note')!;
@@ -57,8 +67,10 @@ export class Online {
         const chosen=document.querySelector<HTMLSelectElement>('#color')!.value;
         const color=chosen==='random'?(Math.random()<.5?'w':'b'):chosen;
         this.key=crypto.randomUUID();
-        const response=await fetch('/api/rooms',{method:'POST',headers:{'X-Color':color,'X-Seat':this.key},
+        const minutes=document.querySelector<HTMLSelectElement>('#minutes')!.value;
+        const response=await fetch('/api/rooms',{method:'POST',headers:{'X-Color':color,'X-Minutes':minutes,'X-Seat':this.key},
           signal:AbortSignal.timeout(12000)});
+        if(response.status===429){this.error('Забагато кімнат. Спробуйте за хвилину.');return;}
         if(!response.ok)throw Error();
         this.id=(await response.json()).id;
         connect();
@@ -105,6 +117,8 @@ export class Online {
     url.protocol=location.protocol==='https:'?'wss:':'ws:';
     const ws=this.socket=new WebSocket(url,this.key);
     this.lastSeen=Date.now();
+    const offline=()=>{this.online=false;this.render();ws.close();};
+    window.addEventListener('offline',offline);
     this.ping=window.setInterval(()=>{
       if(Date.now()-this.lastSeen>45000)ws.close();
       else if(ws.readyState===WebSocket.OPEN)ws.send('ping');
@@ -115,26 +129,40 @@ export class Online {
       if(e.data==='invalid'){this.notify('Хід відхилено. Оновлюємо позицію…');ws.close();return;}
       this.retries=0;
       const snapshot:RoomState=JSON.parse(e.data);
+      const syncedAt=performance.now();
       this.queue=this.queue.then(async()=>{
         if(this.socket!==ws || ws.readyState!==WebSocket.OPEN)return;
-        this.online=true;this.state=snapshot;
+        this.online=true;this.state=snapshot;this.syncedAt=syncedAt;
+        try{localStorage.setItem(recent,this.id);}catch{ /* optional shortcut */ }
         if(!snapshot.ready)this.wait();
         else document.getElementById('lobby')!.classList.add('hidden');
         await this.update(snapshot);
       }).catch(()=>this.error('Не вдалося відновити позицію. Оновіть сторінку.'));
     };
     ws.onclose=e=>{
+      window.removeEventListener('offline',offline);
       clearInterval(this.ping);
+      if(e.code===4004||e.code===4003){
+        try{
+          if(localStorage.getItem(recent)===this.id)localStorage.removeItem(recent);
+          localStorage.removeItem(prefix+this.id);
+        }catch{ /* storage unavailable */ }
+      }
       this.online=false;this.render();
+      if(!document.getElementById('lobby')!.classList.contains('hidden') && !this.state?.ready)this.error('Відновлюємо з’єднання…');
       const reason=terminal[e.code];
       if(reason){this.error(reason);return;}
       if(!this.state && this.retries>=3){this.error('Сервер не відповідає. Спробуйте оновити сторінку.');return;}
       window.setTimeout(()=>this.connect(),Math.min(8000,700*2**this.retries++));
     };
   }
-  send(uci:string){
+  left(color:Color){
+    const s=this.state;
+    return s?remaining(s,color,s.now+performance.now()-this.syncedAt):0;
+  }
+  send(uci?:string,action?:Action){
     if(!this.online || !this.state?.ready || this.socket?.readyState!==WebSocket.OPEN)return false;
-    this.socket.send(JSON.stringify({ply:this.state.moves.length,uci}));
+    this.socket.send(JSON.stringify({round:this.state.round,ply:this.state.moves.length,uci,action}));
     return true;
   }
   leave(){location.replace(location.pathname);}

@@ -271,8 +271,15 @@ export class ChessScene {
       material.color.setHex(isLightSquare(square) ? PALETTE.light : PALETTE.dark);
       material.emissive.setHex(0x000000);
       if (this.lastMove?.includes(square)) material.emissive.setHex(0x3c2a16);
-      if (this.legal.has(square)) material.emissive.setHex(this.pieces.has(square) ? 0x6a2b22 : 0x244d38);
-      if (square === this.selected) material.emissive.setHex(0x8c672d);
+      if(this.legal.has(square)){
+        const capture=this.pieces.has(square) || (selected && this.pieces.get(selected)?.userData.type==='p' && selected[0]!==square[0]);
+        material.color.setHex(capture ? 0xb4544a : 0x429763);
+        material.emissive.setHex(capture ? 0x401510 : 0x0b301c);
+      }
+      if (square === this.selected) {
+        material.color.setHex(0xc28b39);
+        material.emissive.setHex(0x412908);
+      }
     }
   }
 

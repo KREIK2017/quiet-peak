@@ -72,6 +72,28 @@ select { min-height:44px; border-radius:10px; border:1px solid rgba(255,255,255,
 #lobby-note {display:block}
 #invite {width:100%;min-width:0;padding:12px;border:1px solid #718689;border-radius:10px;background:#13222a;color:#d9eeea;font-size:14px}
 .actions.online-actions {grid-template-columns:1.35fr 1fr 1fr}
+#clock-pair:not([hidden]),#match-controls:not([hidden]){display:flex;gap:8px;grid-column:1/-1}
+#clock-pair span,#match-controls button{flex:1;text-align:center;border-radius:10px;padding:6px;min-height:34px}
+#clock-pair span{background:#121c24;font:600 19px/1.2 monospace;color:#c4ccce}
+#clock-pair .running{background:#f3d9aa;color:#19262d}
+#clock-pair .low{box-shadow:inset 0 0 0 2px #ef725e}
+#match-controls button{font-size:13px;border-color:#678881}
+#resign{color:#ffbaa7}
+#resume-room{color:#b9f4e3}
+.multiplayer .panel{overflow:auto;gap:9px}
+.multiplayer .history{min-height:42px}
+.multiplayer .toast{pointer-events:none}
+.multiplayer button:disabled{opacity:.6;cursor:default}
+@media(max-width:760px) and (orientation:portrait){
+  .multiplayer .scene{bottom:274px}
+  .multiplayer .panel{height:274px;grid-template-rows:auto auto auto auto auto;gap:6px;align-content:center}
+  .multiplayer .actions{grid-row:auto}
+  .multiplayer .avatar{display:none}
+  .multiplayer .status{font-size:13px;max-width:48vw}
+  .multiplayer .status strong{font-size:14px}
+  .multiplayer .toast{bottom:280px}
+}
+.modal{overflow:auto;place-items:safe center}
 #lobby [hidden],.actions [hidden] {display:none}
 .screening .panel:not(.cinema),.screening .brand {display:none}
 .panel.cinema {display:flex;overflow:auto;padding:clamp(16px,2.4vw,36px);gap:22px;background:linear-gradient(145deg,#253944,#121d25)}

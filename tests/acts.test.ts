@@ -5,12 +5,11 @@ import {figure,facing,expression} from '../src/scene/Figures';
 import {release} from '../src/scene/Carving';
 
 describe('Епізоди кінотеатру',()=>{
-  it('чорні мають один епізод, білі зберігають шанс 50% на птеродактиля',()=>{
+  it.each([true,false])('обидва кольори отримують епізоди, білі=%s',white=>{
     const rolls=Array.from({length:100},(_,i)=>(i+.5)/100);
-    expect(rolls.every(r=>chooseExit(false,r)==='pistol')).toBe(true);
-    const outcomes=rolls.map(r=>chooseExit(true,r));
+    const outcomes=rolls.map(r=>chooseExit(white,r));
     expect(outcomes.filter(k=>k==='pterodactyl')).toHaveLength(50);
-    expect(outcomes.filter(k=>k==='police')).toHaveLength(25);
+    expect(outcomes.filter(k=>k==='police'||k==='trapdoor')).toHaveLength(25);
     for(const kind of specials)expect(outcomes.filter(k=>k===kind)).toHaveLength(5);
   });
   it('на кожній клітинці напрямок фігури вказує на центр дошки',()=>{

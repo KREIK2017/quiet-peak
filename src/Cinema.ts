@@ -59,7 +59,7 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
   let active=false;
   const selection=()=>[show.value as Show,cast.value as Color,role.value as PieceSymbol] as const;
   function refresh(){
-    const fixed=show.value in titles||show.value==='court'||show.value==='throne';
+    const fixed=['pistol','court','throne'].includes(show.value);
     const noVictim=!(show.value in titles)&&show.value!=='emotions';
     role.parentElement!.firstChild!.textContent=show.value==='emotions'?'Персонаж':'Кого забирають';
     if(fixed) cast.value=['throne','pistol'].includes(show.value)?'b':'w';
