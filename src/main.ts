@@ -1,3 +1,4 @@
+import {t,bindLanguage,resultText} from './i18n';
 import '@fontsource-variable/inter';
 import './styles.css';
 import {bindAccount} from './account';
@@ -15,22 +16,22 @@ import { ChessEngine } from './engine/ChessEngine';
 import { GameAudio } from './audio/GameAudio';
 
 const app = document.querySelector<HTMLDivElement>('#app');
-if (!app) throw new Error('Відсутній кореневий елемент застосунку');
+if (!app) throw new Error(t('Missing application root'));
 
 app.innerHTML = `
   <main class="shell">
     <div class="scene" id="scene"></div>
-    <aside class="panel game-panel" aria-label="Панель партії">
+    <aside class="panel game-panel" aria-label="${t('Game panel')}">
       <header class="panel-heading">
         <h1>${logo}Funny Chess</h1>
-        <button id="snapshot" class="tool" data-snapshot title="Зберегти знімок PNG" aria-label="Зберегти знімок PNG">${glyph('camera')}</button>
-        <button id="theme" class="tool" aria-label="Змінити освітлення" title="Змінити освітлення">${glyph('moon')}</button>
-        <button id="sound" class="tool" title="Звук" aria-label="Звук"></button>
+        <button id="snapshot" class="tool" data-snapshot title="${t('Save screenshot as PNG')}" aria-label="${t('Save screenshot as PNG')}">${glyph('camera')}</button>
+        <button id="theme" class="tool" aria-label="${t('Change lighting')}" title="${t('Change lighting')}">${glyph('moon')}</button>
+        <button id="sound" class="tool" title="${t('Sound')}" aria-label="${t('Sound')}"></button>
       </header>
       <div class="game-summary">
         <div class="opponent">
           <div class="avatar" aria-hidden="true">${glyph('bot')}</div>
-          <div><strong>Олекса</strong><span id="engine-level"></span></div>
+          <div><strong>${t('Oleksa')}</strong><span id="engine-level"></span></div>
         </div>
         <div class="status">
           <strong id="turn-status" role="status"></strong>
@@ -38,51 +39,52 @@ app.innerHTML = `
         </div>
       </div>
       <div id="clock-pair" hidden>
-        <div>Білі <span id="clock-w"></span></div>
-        <div>Чорні <span id="clock-b"></span></div>
+        <div>${t('White')} <span id="clock-w"></span></div>
+        <div>${t('Black')} <span id="clock-b"></span></div>
       </div>
-      <section class="history" aria-label="Запис партії">
-        <div class="move-columns"><span>№</span><span>Білі</span><span>Чорні</span></div>
+      <section class="history" aria-label="${t('Move list')}">
+        <div class="move-columns"><span>№</span><span>${t('White')}</span><span>${t('Black')}</span></div>
         <div class="moves" id="moves"></div>
       </section>
-      <div class="captured" id="captured" aria-label="Взяті фігури"></div>
+      <div class="captured" id="captured" aria-label="${t('Captured pieces')}"></div>
       <div id="match-controls" hidden>
-        <button id="draw">Нічия</button><button id="resign">${glyph('flag')}Здатися</button>
-        <button id="decline" hidden>Відхилити</button>
+        <button id="draw">${t('Draw')}</button><button id="resign">${glyph('flag')}${t('Resign')}</button>
+        <button id="decline" hidden>${t('Decline')}</button>
       </div>
       <div class="actions">
-        <button id="room-link" hidden>${glyph('link')}Запросити</button>
-        <button id="undo" title="Скасувати хід">${glyph('undo')}Назад</button>
-        <button id="hint" title="Показати можливий хід">${glyph('hint')}Підказка</button>
-        <button id="camera" title="Змінити ракурс">${glyph('orbit')}Камера</button>
+        <button id="room-link" hidden>${glyph('link')}${t('Invite')}</button>
+        <button id="undo" title="${t('Undo move')}">${glyph('undo')}${t('Undo')}</button>
+        <button id="hint" title="${t('Show a possible move')}">${glyph('hint')}${t('Hint')}</button>
+        <button id="camera" title="${t('Change view')}">${glyph('orbit')}${t('Camera')}</button>
       </div>
-      <button id="menu-button">${glyph('back')}До меню</button>
+      <button id="menu-button">${glyph('back')}${t('Back to menu')}</button>
     </aside>
     <div class="menu" id="menu">
       <section class="menu-card">
         <header class="menu-heading">
           <img width="34" height="34" src="./favicon.svg" alt="">
           <h2>Funny Chess</h2>
-          <button id="menu-sound" aria-label="Звук" title="Звук"></button>
+          <button id="menu-sound" aria-label="${t('Sound')}" title="${t('Sound')}"></button>
         </header>
         <div id="account" hidden>
-          <div class="player"><span id="portrait" hidden></span><strong id="nick">Гість</strong>
-            <button id="login">Увійти через Telegram</button>
+          <div class="player"><span id="portrait" hidden></span><strong id="nick">${t('Guest')}</strong>
+            <button id="login">${t('Sign in with Telegram')}</button>
           </div>
           <small id="account-note" role="status"></small>
         </div>
         <div class="settings">
-          <label>${icon('<circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/>')}Ваш колір<select id="color"><option value="w">Білі</option><option value="b">Чорні</option><option value="random">Випадково</option></select></label>
-          <label>${icon('<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>')}Час із другом<select id="minutes"><option value="0">Без годинника</option><option value="3">3 хв</option><option value="5">5 хв</option><option value="10">10 хв</option></select></label>
-          <label>${icon('<path d="M4 19v-3h3v3zm6 0v-8h3v8zm6 0V5h3v14z"/>')}Рівень ШІ<select id="difficulty"><option value="student">Учень</option><option value="tactician">Тактик</option><option value="master">Майстер</option></select></label>
+          <label>${icon('<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>')}${t('Language')}<select id="language"></select></label>
+          <label>${icon('<circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/>')}${t('Your color')}<select id="color"><option value="w">${t('White')}</option><option value="b">${t('Black')}</option><option value="random">${t('Random')}</option></select></label>
+          <label>${icon('<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>')}${t('Friend timer')}<select id="minutes"><option value="0">${t('Untimed')}</option><option value="3">3 ${t('min')}</option><option value="5">5 ${t('min')}</option><option value="10">10 ${t('min')}</option></select></label>
+          <label>${icon('<path d="M4 19v-3h3v3zm6 0v-8h3v8zm6 0V5h3v14z"/>')}${t('AI level')}<select id="difficulty"><option value="student">${t('Beginner')}</option><option value="tactician">${t('Tactician')}</option><option value="master">${t('Master')}</option></select></label>
         </div>
         <div class="menu-buttons">
-          <button class="primary" id="new-game">${icon('<path d="M6 4v16l13-8z" fill="currentColor"/>')}Нова партія</button>
-          <button id="create-room">${icon('<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5"/>')}Грати з другом</button>
-          <button id="cinema">${glyph('film')}Кінотеатр</button>
-          <button id="continue" hidden>Продовжити партію з ШІ</button>
-          <button id="resume-room" hidden>Повернутися в кімнату</button>
-          <button id="friend-back" hidden>${glyph('back')}До меню</button>
+          <button class="primary" id="new-game">${icon('<path d="M6 4v16l13-8z" fill="currentColor"/>')}${t('New game')}</button>
+          <button id="create-room">${icon('<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5"/>')}${t('Play with a friend')}</button>
+          <button id="cinema">${glyph('film')}${t('Cinema')}</button>
+          <button id="continue" hidden>${t('Resume vs AI')}</button>
+          <button id="resume-room" hidden>${t('Return to room')}</button>
+          <button id="friend-back" hidden>${glyph('back')}${t('Back to menu')}</button>
         </div>
       </section>
     </div>
@@ -91,37 +93,37 @@ app.innerHTML = `
         <header class="menu-heading">${logo}<h2 id="lobby-title"></h2></header>
         <p id="lobby-note" role="status"></p>
         <div class="menu-buttons">
-          <input readonly hidden id="invite" aria-label="Посилання на кімнату">
-          <button hidden class="primary" id="copy-invite">${glyph('copy')}Скопіювати посилання</button>
-          <button hidden id="share-telegram">${glyph('send')}Запросити в Telegram</button>
-          <button hidden class="primary" id="join-room">Приєднатися до гри</button>
-          <button id="leave-room">${glyph('back')}До меню</button>
+          <input readonly hidden id="invite" aria-label="${t('Room link')}">
+          <button hidden class="primary" id="copy-invite">${glyph('copy')}${t('Copy link')}</button>
+          <button hidden id="share-telegram">${glyph('send')}${t('Invite via Telegram')}</button>
+          <button hidden class="primary" id="join-room">${t('Join game')}</button>
+          <button id="leave-room">${glyph('back')}${t('Back to menu')}</button>
         </div>
       </section>
     </div>
     <div class="modal hidden" id="promotion" role="dialog" aria-modal="true" aria-labelledby="promotion-title">
-      <section class="modal-card"><h2 id="promotion-title">Перетворення пішака</h2>
+      <section class="modal-card"><h2 id="promotion-title">${t('Promote pawn')}</h2>
         <div class="promotion-options">
-          <button data-piece="q"><span aria-hidden="true">♛</span>Ферзь</button>
-          <button data-piece="r"><span aria-hidden="true">♜</span>Тура</button>
-          <button data-piece="b"><span aria-hidden="true">♝</span>Слон</button>
-          <button data-piece="n"><span aria-hidden="true">♞</span>Кінь</button>
+          <button data-piece="q"><span aria-hidden="true">♛</span>${t('Queen')}</button>
+          <button data-piece="r"><span aria-hidden="true">♜</span>${t('Rook')}</button>
+          <button data-piece="b"><span aria-hidden="true">♝</span>${t('Bishop')}</button>
+          <button data-piece="n"><span aria-hidden="true">♞</span>${t('Knight')}</button>
         </div>
       </section>
     </div>
     <dialog class="modal-card" id="resign-dialog" aria-labelledby="resign-title">
-      <h2 id="resign-title">Здатися?</h2>
-      <p>Партія завершиться перемогою суперника.</p>
-      <form method="dialog"><button value="cancel" autofocus>Скасувати</button><button class="primary" value="resign">Здатися</button></form>
+      <h2 id="resign-title">${t('Resign?')}</h2>
+      <p>${t('Your opponent will win this game.')}</p>
+      <form method="dialog"><button value="cancel" autofocus>${t('Cancel')}</button><button class="primary" value="resign">${t('Resign')}</button></form>
     </dialog>
     <div class="modal hidden" id="result" role="dialog" aria-modal="true" aria-labelledby="result-title">
       <section class="modal-card">
         <h2 id="result-title"></h2><p id="result-reason"></p>
         <div class="menu-buttons">
-          <button class="primary" id="rematch">Реванш</button>
-          <button id="save-png" data-snapshot>${glyph('camera')}Зберегти знімок PNG</button>
-          <button id="save-pgn">${glyph('download')}Зберегти ходи PGN</button>
-          <button id="result-menu">${glyph('back')}До меню</button>
+          <button class="primary" id="rematch">${t('Rematch')}</button>
+          <button id="save-png" data-snapshot>${glyph('camera')}${t('Save screenshot as PNG')}</button>
+          <button id="save-pgn">${glyph('download')}${t('Save moves as PGN')}</button>
+          <button id="result-menu">${glyph('back')}${t('Back to menu')}</button>
         </div>
       </section>
     </div>
@@ -131,7 +133,7 @@ app.innerHTML = `
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id) as T | null;
-  if (!element) throw new Error(`Відсутній елемент #${id}`);
+  if (!element) throw new Error(`${t('Missing element')} #${id}`);
   return element;
 };
 
@@ -163,7 +165,7 @@ function showToast(message: string): void {
 }
 
 function difficultyName(value: Difficulty): string {
-  return ({ student: 'Учень', tactician: 'Тактик', master: 'Майстер' })[value];
+  return ({ student: t('Beginner'), tactician: t('Tactician'), master: t('Master') })[value];
 }
 
 function paintClocks(){
@@ -186,19 +188,19 @@ function renderMatch(){
   byId('match-controls').hidden=!s.ready || !!s.end;
   const incoming=!!s.offered && s.offered!==s.color;
   const draw=byId<HTMLButtonElement>('draw');
-  draw.textContent=incoming?'Прийняти нічию':s.offered?'Нічию запропоновано':'Нічия';
+  draw.textContent=incoming?t('Accept draw'):s.offered?t('Draw offered'):t('Draw');
   draw.disabled=s.offered===s.color || !room.online || pending || busy;
   byId('decline').hidden=!incoming;
   byId('resign').hidden=incoming;
   for(const id of ['resign','decline'])byId<HTMLButtonElement>(id).disabled=!room.online||pending||busy;
   const again=byId<HTMLButtonElement>('rematch');
-  again.textContent=s.rematch===s.color?'Чекаємо на друга…':s.rematch?'Прийняти реванш':'Запропонувати реванш';
+  again.textContent=s.rematch===s.color?t('Waiting for friend…'):s.rematch?t('Accept rematch'):t('Offer rematch');
   again.disabled=!room.online || s.rematch===s.color || pending || busy;
-  document.querySelector('.opponent strong')!.textContent=!room.online?'Зв’язок втрачено':s.connected?'Друг у грі':'Друг не в мережі';
+  document.querySelector('.opponent strong')!.textContent=!room.online?t('Connection lost'):s.connected?t('Friend online'):t('Friend offline');
   if(s.end && !game.result()){
-    const title=s.end.winner===null?'Нічия':s.end.winner===s.color?'Перемога':'Поразка';
+    const title=s.end.winner===null?t('Draw'):s.end.winner===s.color?t('Victory'):t('Defeat');
     byId('result-title').textContent=title;
-    byId('result-reason').textContent=s.end.reason;
+    byId('result-reason').textContent=resultText(s.end.reason);
     resultModal.classList.remove('hidden');
     status.textContent=title;
   }
@@ -217,19 +219,19 @@ function renderUi(): void {
   const capturedGlyph: Record<string, string> = { p:'♟', n:'♞', b:'♝', r:'♜', q:'♛' };
   byId('captured').textContent = history.filter((m) => m.captured).map((m) => capturedGlyph[m.captured ?? ''] ?? '').join(' ');
   if(room.active){
-    byId('engine-level').textContent=game.playerColor==='w'?'Ви граєте білими':'Ви граєте чорними';
-  }else byId('engine-level').textContent = `${difficultyName(game.difficulty)} • ${engine.mode === 'stockfish' ? 'Stockfish' : 'резервний ШІ'}`;
+    byId('engine-level').textContent=game.playerColor==='w'?t('You play White'):t('You play Black');
+  }else byId('engine-level').textContent = `${difficultyName(game.difficulty)} • ${engine.mode === 'stockfish' ? 'Stockfish' : t('backup AI')}`;
   byId('theme').innerHTML=glyph(game.theme==='blue'?'sun':'moon');
-  byId('theme').title=game.theme==='blue'?'Вечірнє небо':'Синя година';
+  byId('theme').title=game.theme==='blue'?t('Evening sky'):t('Blue hour');
   status.dataset.color=game.chess.turn();
   const outcome = game.result();
-  if (outcome) status.textContent = `${outcome.title} — ${outcome.reason}`;
-  else if(room.active && !room.online) status.textContent='Відновлюємо зв’язок…';
-  else if(room.active && pending) status.textContent='Підтверджуємо хід…';
-  else if(room.active && (busy||!game.isHumanTurn())) status.textContent=busy?'Хід…':'Хід друга';
-  else if (busy || !game.isHumanTurn()) status.textContent = 'Олекса думає…';
-  else status.textContent = game.chess.inCheck() ? 'Ваш хід — шах!' : 'Ваш хід';
-  lastStatus.textContent = history.length ? `Останній хід: ${history.at(-1)?.san ?? ''}` : 'Початкова позиція';
+  if (outcome) status.textContent = `${resultText(outcome.title)} — ${resultText(outcome.reason)}`;
+  else if(room.active && !room.online) status.textContent=t('Reconnecting…');
+  else if(room.active && pending) status.textContent=t('Confirming move…');
+  else if(room.active && (busy||!game.isHumanTurn())) status.textContent=busy?t('Moving…'):t('Friend’s turn');
+  else if (busy || !game.isHumanTurn()) status.textContent = t('Oleksa is thinking…');
+  else status.textContent = game.chess.inCheck() ? t('Your turn — check!') : t('Your turn');
+  lastStatus.textContent = history.length ? `${t('Last move:')} ${history.at(-1)?.san ?? ''}` : t('Starting position');
   if(room.active)renderMatch();
   requestAnimationFrame(()=>moves.scrollTo({top:moves.scrollHeight,left:moves.scrollWidth}));
 }
@@ -259,11 +261,11 @@ async function finishIfNeeded(): Promise<boolean> {
   game.phase = 'finished'; if(!room.active)game.save();
   if (game.chess.isCheckmate()) {
     const winner=game.chess.turn()==='b'?'w':'b';
-    showToast(winner==='w'?'Великий шаховий суд розпочато!':'Трон замовляв авіатаксі?');
+    showToast(winner==='w'?t('The chess court is in session!'):t('Did someone call an air taxi for the throne?'));
     await screening(()=>scene.playVictory(winner));
   }
-  byId('result-title').textContent = outcome.title; byId('result-reason').textContent = `${outcome.reason}. Ходів: ${Math.ceil(game.chess.history().length / 2)}.`;
-  resultModal.classList.remove('hidden'); audio.play(outcome.reason === 'Мат' ? 'check' : 'move'); renderUi();
+  byId('result-title').textContent = resultText(outcome.title); byId('result-reason').textContent = `${resultText(outcome.reason)}. ${t('Moves:')} ${Math.ceil(game.chess.history().length / 2)}.`;
+  resultModal.classList.remove('hidden'); audio.play(game.chess.isCheckmate() ? 'check' : 'move'); renderUi();
   return true;
 }
 
@@ -272,17 +274,17 @@ async function applyMove(from: Square, to: Square, piece?: PieceSymbol): Promise
   if(room.active){
     selected=null;scene.setHighlights(null,[],lastMove);
     if(!game.legalMoves(from).some(m=>m.to===to && m.promotion===piece)){
-      showToast('Цей хід неможливий');return;
+      showToast(t('Illegal move'));return;
     }
     pending=room.send(from+to+(piece??''));
-    if(!pending)showToast('Очікуємо на з’єднання');
+    if(!pending)showToast(t('Waiting for connection'));
     renderUi();return;
   }
-  const move = game.move(from, to, piece); if (!move) { showToast('Цей хід неможливий'); return; }
+  const move = game.move(from, to, piece); if (!move) { showToast(t('Illegal move')); return; }
   busy = true; game.phase = 'animating'; selected = null; scene.setHighlights(null, []);
   await present(move);
   audio.play(move.captured ? 'capture' : game.chess.inCheck() ? 'check' : 'move'); game.save(); busy = false; renderUi();
-  announcer.textContent = `${move.san}. ${game.chess.inCheck() ? 'Шах.' : ''}`;
+  announcer.textContent = `${move.san}. ${game.chess.inCheck() ? t('Check.') : ''}`;
   if (!(await finishIfNeeded())) await maybeEngineMove();
 }
 
@@ -292,7 +294,7 @@ async function maybeEngineMove(): Promise<void> {
   const uci = await engine.choose(game.chess.fen(), game.difficulty);
   if (!uci || game.isHumanTurn()) { busy = false; renderUi(); return; }
   const move = game.moveUci(uci);
-  if (!move) { busy = false; showToast('Рушій повернув некоректний хід'); return; }
+  if (!move) { busy = false; showToast(t('The engine returned an illegal move')); return; }
   game.phase = 'animating';
   await present(move);
   audio.play(move.captured ? 'capture' : game.chess.inCheck() ? 'check' : 'move'); game.save(); busy = false; game.phase = 'human'; renderUi(); await finishIfNeeded();
@@ -310,11 +312,11 @@ scene.onSelect((square) => {
   if (!selected) {
     if (piece?.color !== game.playerColor) return;
     selected = square; const legal = game.legalMoves(square).map((m) => m.to); scene.setHighlights(selected, legal, lastMove);
-    announcer.textContent = `Обрано поле ${square}`; return;
+    announcer.textContent = `${t('Selected square')} ${square}`; return;
   }
   if (piece?.color === game.playerColor) { selected = square; scene.setHighlights(selected, game.legalMoves(square).map((m) => m.to), lastMove); return; }
   const from = selected;
-  if(!game.legalMoves(from).some(m=>m.to===square)){showToast('Оберіть позначене поле');return;}
+  if(!game.legalMoves(from).some(m=>m.to===square)){showToast(t('Choose a highlighted square'));return;}
   selected = null;
   if (game.needsPromotion(from, square)) {
     game.phase = 'promotion'; promotion.classList.remove('hidden');
@@ -338,19 +340,19 @@ byId('new-game').addEventListener('click', () => {
 });
 const continueButton = byId<HTMLButtonElement>('continue'); continueButton.hidden = !GameController.hasSave();
 continueButton.addEventListener('click', () => {
-  if (!game.load()) { showToast('Збереження пошкоджене'); return; }
+  if (!game.load()) { showToast(t('Saved game is corrupted')); return; }
   scene.setPlayerColor(game.playerColor); scene.setTheme(game.theme); scene.sync(game.chess); menu.classList.add('hidden'); renderUi();
   void (async () => { if (!(await finishIfNeeded())) await maybeEngineMove(); })();
 });
 byId('undo').addEventListener('click', () => {
   engine.abort(); busy = false; const count = game.undoDecision();
-  if (!count) { showToast('Немає ходу для скасування'); return; }
+  if (!count) { showToast(t('No moves to undo')); return; }
   selected = null; lastMove = null; scene.sync(game.chess); scene.setHighlights(null, [], null); renderUi();
 });
 byId('hint').addEventListener('click', () => {
   if (busy || !game.isHumanTurn()) return;
   const moves = game.legalMoves(); const move = moves[Math.floor(Math.random() * moves.length)];
-  if (move) { selected=move.from;scene.setHighlights(move.from, [move.to], lastMove); showToast(`Спробуйте ${move.from}–${move.to}`); }
+  if (move) { selected=move.from;scene.setHighlights(move.from, [move.to], lastMove); showToast(`${t('Try')} ${move.from}–${move.to}`); }
 });
 byId('camera').addEventListener('click', () => { cameraMode = (cameraMode + 1) % 3; if (cameraMode === 1) scene.topCamera(); else if (cameraMode === 2) scene.flipCamera(); else scene.resetCamera(); });
 const menuSound=byId('menu-sound');
@@ -364,7 +366,7 @@ syncSound();
 menuSound.onclick=()=>byId('sound').click();
 byId('sound').addEventListener('click', () => {
   audio.toggle(); syncSound();
-  if(menu.classList.contains('hidden'))showToast(audio.enabled?'Звук увімкнено':'Звук вимкнено');
+  if(menu.classList.contains('hidden'))showToast(audio.enabled?t('Sound on'):t('Sound off'));
 });
 byId('theme').addEventListener('click', () => { game.theme = game.theme === 'sunset' ? 'blue' : 'sunset'; scene.setTheme(game.theme); if(!room.active)game.save(); renderUi(); });
 byId('menu-button').addEventListener('click', () => { if(room.active)return room.leave(); engine.abort(); busy = false; menu.classList.remove('hidden'); continueButton.hidden = !GameController.hasSave(); });
@@ -454,6 +456,7 @@ const room=new Online(receive,renderUi,showToast);
 window.setInterval(paintClocks,250);
 scene.sync(game.chess); renderUi();
 startTelegram();
+bindLanguage();
 bindAccount();
 if(!room.active && (launchMode==='cinema' || launchMode==='friend')){
   const url=new URL(location.href);
@@ -467,15 +470,15 @@ if(!room.active && (launchMode==='cinema' || launchMode==='friend')){
     const normal=[byId('difficulty').closest('label')!,byId('new-game'),byId('cinema'),
       continueButton,byId('resume-room')].filter(el=>!el.hidden);
     normal.forEach(el=>el.hidden=true);
-    title.textContent='Грати з другом';
+    title.textContent=t('Play with a friend');
     create.classList.add('primary');
-    create.lastChild!.textContent='Створити кімнату';
+    create.lastChild!.textContent=t('Create room');
     back.hidden=false;
     back.onclick=()=>{
       normal.forEach(el=>el.hidden=false);
       title.textContent='Funny Chess';
       create.classList.remove('primary');
-      create.lastChild!.textContent='Грати з другом';
+      create.lastChild!.textContent=t('Play with a friend');
       back.hidden=true;
       create.focus();
     };

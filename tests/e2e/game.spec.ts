@@ -5,9 +5,9 @@ test('нова партія відкриває інтерактивну дошк
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   await page.goto('/');
   await expect(page.locator('#menu h2')).toBeVisible();
-  await page.getByRole('button', { name: 'Нова партія' }).click();
+  await page.getByRole('button', { name: 'New game' }).click();
   await expect(page.locator('#chess-canvas')).toBeVisible();
-  await expect(page.getByText('Ваш хід', { exact: true })).toBeVisible();
+  await expect(page.getByText('Your turn', { exact: true })).toBeVisible();
   await expect(page.locator('canvas')).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath(`${testInfo.project.name}-game.png`), fullPage: true });
   expect(errors).toEqual([]);
@@ -23,8 +23,8 @@ test('локальний WASM доступний, а ШІ робить перш�
   expect(wasm.type).toContain('application/wasm');
   expect(wasm.size).toBeGreaterThan(1_000_000);
   await page.locator('#color').selectOption('b');
-  await page.getByRole('button', { name: 'Нова партія' }).click();
-  await expect(page.getByText('Ваш хід', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(page.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#moves span')).toHaveCount(3);
 });
 

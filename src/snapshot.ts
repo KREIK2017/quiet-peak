@@ -1,3 +1,4 @@
+import {t} from './i18n';
 import type {ChessScene} from './scene/ChessScene';
 import {inTelegram} from './telegram';
 
@@ -46,17 +47,17 @@ function save(blob:Blob){
   // Some embedded browsers cannot download blob URLs. Keep the image accessible.
   const preview=document.createElement('dialog');
   preview.className='modal-card snapshot-preview';
-  preview.setAttribute('aria-label','Знімок PNG');
+  preview.setAttribute('aria-label',t('PNG screenshot'));
   const img=new Image();
-  img.src=url;img.alt='Знімок Funny Chess';
+  img.src=url;img.alt=t('Funny Chess screenshot');
   const close=document.createElement('button');
-  close.textContent='Закрити';
+  close.textContent=t('Close');
   close.onclick=()=>preview.close();
-  link.textContent='Завантажити PNG';
+  link.textContent=t('Download PNG');
   preview.append(img,link);
   if(navigator.canShare?.({files:[file]})){
     const share=document.createElement('button');
-    share.textContent='Поділитися';
+    share.textContent=t('Share');
     share.onclick=async()=>{
       try{await navigator.share({files:[file]});}
       catch(e){if(!(e instanceof DOMException && e.name==='AbortError'))share.hidden=true;}
@@ -74,7 +75,7 @@ export function bindSnapshots(scene:ChessScene,notify:(message:string)=>void){
     button.onclick=async()=>{
       if(scene.frameWriter)return;
       try{save(await brandedPng(scene.snapshot()));}
-      catch{notify('Не вдалося створити знімок PNG. Спробуйте ще раз.');}
+      catch{notify(t('Could not save the PNG. Try again.'));}
     };
   }
 }

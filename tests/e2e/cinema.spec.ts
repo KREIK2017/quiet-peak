@@ -28,5 +28,5 @@ test('Кінотеатр записує сцену без зміни парті�
   await page.locator('#leave').click();
   expect(await page.evaluate(()=>JSON.stringify(localStorage))).toBe(saved);
   await page.locator('#continue').click();
-  await expect(page.locator('#turn-status')).toHaveText('Ваш хід');
+  await expect(page.locator('#turn-status')).toHaveText('Your turn');
 });

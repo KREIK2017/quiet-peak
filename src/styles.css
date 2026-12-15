@@ -73,7 +73,7 @@ button.tool[aria-pressed=false] {color:#969696}
 .moves span {padding:5px 8px;line-height:18px;font-weight:500}
 .moves span:nth-child(3n+1) {color:#949494;font-weight:400}
 .moves .latest {background:#30271b;color:var(--accent);border-radius:3px}
-.moves:empty::after {content:"Ще немає ходів";grid-column:1/-1;color:#959595;padding:12px 8px}
+.moves:empty::after {content:var(--empty-moves);grid-column:1/-1;color:#959595;padding:12px 8px}
 .captured {display:flex;gap:3px;flex-wrap:wrap;font-size:17px;color:#c7c7c7}
 .captured:empty,.film-note:empty {display:none}
 #clock-pair,#match-controls,.film-actions,.actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
@@ -182,7 +182,7 @@ button.tool[aria-pressed=false] {color:#969696}
   .history,#clock-pair,#match-controls {grid-column:1/-1}
   .history {display:block}
   .moves {display:flex;gap:2px;white-space:nowrap;scrollbar-width:none;font-size:12px;scroll-snap-type:x proximity}
-  .moves:empty::after {content:"Запис партії";padding:2px 0;line-height:18px}
+  .moves:empty::after {content:var(--history-label);padding:2px 0;line-height:18px}
   .moves span {padding:2px 4px;scroll-snap-align:start}
   .moves span:empty {display:none}
   .actions {grid-column:1/-1}

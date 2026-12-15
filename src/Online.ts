@@ -1,3 +1,4 @@
+import {t} from './i18n';
 import type {Color} from 'chess.js';
 import {inTelegram,invitedRoom,inviteLink,shareRoom} from './telegram';
 import {remaining,type Action,type Match} from './game/Match';
@@ -13,9 +14,9 @@ const recent=prefix+'recent';
 const roomUrl=(id:string)=>location.origin+location.pathname+'?room='+id+(inTelegram?'&tg=1':'');
 const invitation=(id:string)=>inTelegram?inviteLink(id):roomUrl(id);
 const terminal:Record<number,string>={
-  4001:'Партію відкрито в іншій вкладці.',
-  4003:'Обидва місця вже зайняті.',
-  4004:'Кімната не існує або термін її дії минув.'
+  4001:t('This game is open in another tab.'),
+  4003:t('Both seats are taken.'),
+  4004:t('This room is missing or has expired.')
 };
 export class Online {
   private socket?:WebSocket;
@@ -52,9 +53,9 @@ export class Online {
       title.textContent=heading;note.textContent=detail;
       join.hidden=copy.hidden=link.hidden=telegram.hidden=true;
     };
-    this.error=message=>show('Кімната недоступна',message);
+    this.error=message=>show(t('Room unavailable'),message);
     this.wait=()=>{
-      show('Запросіть друга','Надішліть посилання. Партія почнеться, коли друг приєднається. Кімната діє 24 години після останнього ходу.');
+      show(t('Invite a friend'),t('Send the link. The game starts when your friend joins. The room expires 24 hours after the last move.'));
       link.hidden=copy.hidden=false;link.value=invitation(this.id);
       telegram.hidden=!inTelegram && location.hostname!=='funny-chess.pp.ua';
     };
@@ -63,11 +64,11 @@ export class Online {
       localStorage.setItem(prefix+this.id,this.key);
       history.replaceState(null,'',roomUrl(this.id));
       document.getElementById('menu')!.classList.add('hidden');
-      show('Підключення…','Очікуємо на відповідь сервера.');
+      show(t('Connecting…'),t('Waiting for the server.'));
       this.connect();
     };
     document.getElementById('create-room')!.onclick=async()=>{
-      show('Створюємо кімнату…','Готуємо посилання для друга.');
+      show(t('Creating room…'),t('Preparing your invite link.'));
       try{
         const chosen=document.querySelector<HTMLSelectElement>('#color')!.value;
         const color=chosen==='random'?(Math.random()<.5?'w':'b'):chosen;
@@ -75,21 +76,21 @@ export class Online {
         const minutes=document.querySelector<HTMLSelectElement>('#minutes')!.value;
         const response=await fetch('/api/rooms',{method:'POST',headers:{'X-Color':color,'X-Minutes':minutes,'X-Seat':this.key},
           signal:AbortSignal.timeout(12000)});
-        if(response.status===429){this.error('Забагато кімнат. Спробуйте за хвилину.');return;}
+        if(response.status===429){this.error(t('Too many rooms. Try again in a minute.'));return;}
         if(!response.ok)throw Error();
         this.id=(await response.json()).id;
         connect();
-      }catch{this.error('Не вдалося створити кімнату. Перевірте з’єднання та дозвіл на зберігання даних у браузері.');}
+      }catch{this.error(t('Could not create a room. Check your connection and allow browser storage.'));}
     };
     document.getElementById('leave-room')!.onclick=()=>this.leave();
     const share=async()=>{
       try{
         await navigator.clipboard.writeText(invitation(this.id));
-        if(lobby.classList.contains('hidden'))this.notify('Посилання скопійовано');
-        else note.textContent='Скопійовано! Надішліть посилання другу й залиште цю вкладку відкритою.';
+        if(lobby.classList.contains('hidden'))this.notify(t('Link copied'));
+        else note.textContent=t('Copied! Send the link to your friend and keep this tab open.');
       }catch{
-        if(link.hidden || lobby.classList.contains('hidden'))window.prompt('Посилання на кімнату',invitation(this.id));
-        else {link.select();note.textContent='Скопіюйте виділене посилання.';}
+        if(link.hidden || lobby.classList.contains('hidden'))window.prompt(t('Room link'),invitation(this.id));
+        else {link.select();note.textContent=t('Copy the selected link.');}
       }
     };
     copy.onclick=share;
@@ -97,20 +98,20 @@ export class Online {
 
     const id=invitedRoom;
     if(!id)return;
-    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)){this.error('Перевірте посилання на кімнату.');return;}
+    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)){this.error(t('Check the room link.'));return;}
     this.id=id;
     try{
       const saved=localStorage.getItem(prefix+id);
       if(saved){this.key=saved;connect();}
       else{
-        show('Вас запрошено','Місце закріпиться за цим браузером. Реєстрація не потрібна.');
+        show(t('You’re invited'),t('Your seat will be saved in this browser. No sign-up required.'));
         join.hidden=false;
         join.onclick=()=>{
           try{this.key=crypto.randomUUID();connect();}
-          catch{this.error('Дозвольте зберігання даних у браузері.');}
+          catch{this.error(t('Allow browser storage.'));}
         };
       }
-    }catch{this.error('Дозвольте зберігання даних у браузері.');}
+    }catch{this.error(t('Allow browser storage.'));}
   }
 
   private error:(message:string)=>void;
@@ -131,7 +132,7 @@ export class Online {
     ws.onmessage=e=>{
       this.lastSeen=Date.now();
       if(e.data==='pong')return;
-      if(e.data==='invalid'){this.notify('Хід відхилено. Оновлюємо позицію…');ws.close();return;}
+      if(e.data==='invalid'){this.notify(t('Move rejected. Updating position…'));ws.close();return;}
       this.retries=0;
       const snapshot:RoomState=JSON.parse(e.data);
       const syncedAt=performance.now();
@@ -142,7 +143,7 @@ export class Online {
         if(!snapshot.ready)this.wait();
         else document.getElementById('lobby')!.classList.add('hidden');
         await this.update(snapshot);
-      }).catch(()=>this.error('Не вдалося відновити позицію. Оновіть сторінку.'));
+      }).catch(()=>this.error(t('Could not restore the position. Reload the page.')));
     };
     ws.onclose=e=>{
       window.removeEventListener('offline',offline);
@@ -154,10 +155,10 @@ export class Online {
         }catch{ /* storage unavailable */ }
       }
       this.online=false;this.render();
-      if(!document.getElementById('lobby')!.classList.contains('hidden') && !this.state?.ready)this.error('Відновлюємо з’єднання…');
+      if(!document.getElementById('lobby')!.classList.contains('hidden') && !this.state?.ready)this.error(t('Restoring connection…'));
       const reason=terminal[e.code];
       if(reason){this.error(reason);return;}
-      if(!this.state && this.retries>=3){this.error('Сервер не відповідає. Спробуйте оновити сторінку.');return;}
+      if(!this.state && this.retries>=3){this.error(t('Server unavailable. Try reloading the page.'));return;}
       window.setTimeout(()=>this.connect(),Math.min(8000,700*2**this.retries++));
     };
   }

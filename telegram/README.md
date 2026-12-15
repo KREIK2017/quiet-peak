@@ -11,32 +11,47 @@
 
 У [BotFather](https://t.me/BotFather) відкрий /mybots → @FunnyChessGameBot → Edit Bot. Для фото профілю вибери avatar.png, для зображення над описом — cover.png. Обидва файли мають готові розміри. Push оновлює код гри й відповіді бота. Оформлення профілю змінюється окремо.
 
+## Name
+
+Funny Chess
+
 ## About
 
-3D-шахи з другом або проти ШІ. Правила класичні, а ферзя може забрати птеродактиль.
+Play 3D chess with a friend or against AI. Classic rules, but a pterodactyl might steal your queen.
 
 ## Description
 
-Чи можна врятувати ферзя на повітряній кулі? Він полетить, але хід усе одно зарахують 🎈
+You just lost your queen. Now she’s floating away in a hot air balloon. 🎈
 
-Зіграй проти ШІ або створи кімнату й запроси друга за посиланням. Хочеш побачити всі витівки фігур без партії? Відкрий кінотеатр.
+Welcome to Funny Chess, where every capture comes with a surprise.
 
-## Команди для BotFather
+♟ Play against AI or invite a friend with a link.
+🎬 Open the Cinema to replay your favorite scenes.
+👑 Checkmate the black king to see him face the judge.
+
+Tap Play to start. No sign-up required.
+
+## Commands
 
 ```
-start - Відкрити Funny Chess
-play - Зіграти партію
-help - Як запросити друга
+start - Open Funny Chess
+play - Play a game
+language - Choose a language
+help - How to invite a friend
 ```
 
-## Допис для запуску
+## Language
 
-Я зробив 3D-шахи, у яких птеродактиль може вкрасти ферзя прямо з дошки. А якщо поставити мат чорному королю, на нього впаде клітка.
+English is the default. Choose English, Українська or Русский in the game menu. The browser remembers the setting. Use /language in the private chat to choose the bot language. The bot saves your choice and includes it in new game buttons. Older messages keep their original links. Set the BotFather menu button label to Play.
 
-Хто зіграє зі мною першу партію? Відкривай гру, тисни «Грати з другом» і кидай мені посилання на кімнату 👇
+## Launch post
+
+I made a 3D chess game where a pterodactyl can steal your queen. Checkmate the black king and watch the cage drop.
+
+Who’s up for a game? Tap “Play with a friend” and send me your room link 👇
 
 https://t.me/FunnyChessGameBot?startapp
 
-## Перевірка після деплою
+## After deployment
 
-Надішли /start у приватному чаті з ботом. У новому повідомленні перевір усі три кнопки. Через «Грати з другом» вибери колір і час, створи кімнату та відкрий запрошення з іншого акаунта. Через «Кінотеатр» вибери епізод і повернися до меню.
+Send /start, then /language. Try the three languages, create a room and open the invitation from a second account. In Cinema, choose a scene and return to the menu.

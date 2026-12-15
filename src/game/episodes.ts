@@ -1,10 +1,11 @@
+import {t} from '../i18n';
 export const specials=['ufo','piano','balloon','whale','magic'] as const;
 export type Special=typeof specials[number];
 export type Exit=Special|'pterodactyl'|'police'|'trapdoor'|'pistol';
 export const titles:Record<Exit,string>={
-  ufo:'НЛО • Контакт на дошці',piano:'Рояль • Останній акорд',balloon:'Повітряна куля • Без квитка',
-  whale:'Кит • Море по коліна',magic:'Фокусник • Кролик замість ферзя',pterodactyl:'Птеродактиль • Обід з неба',
-  police:'Поліція • Шаховий арешт',trapdoor:'Пастка • Мінус поверх',pistol:'Пістолет • Хід чорних'
+  ufo:t('UFO • First contact'),piano:t('Piano • The final chord'),balloon:t('Balloon • No ticket'),
+  whale:t('Whale • Making waves'),magic:t('Magician • A rabbit for a queen'),pterodactyl:t('Pterodactyl • Lunch from above'),
+  police:t('Police • Under arrest'),trapdoor:t('Trapdoor • Going down'),pistol:t('Pistol • Black to move')
 };
 export function chooseExit(white:boolean,r=Math.random()):Exit{
 

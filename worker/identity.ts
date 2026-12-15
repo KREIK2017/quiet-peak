@@ -6,14 +6,15 @@ const productionKey='e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34cae
 const encoder=new TextEncoder();
 
 function identity(id:unknown,username:unknown,name:unknown,photo:unknown){
+  if(typeof id==='string' && /^[1-9]\d{0,15}$/.test(id))id=Number(id);
   if(typeof id!=='number'||!Number.isSafeInteger(id)||id<=0)throw Error('Missing Telegram ID');
   const nick=typeof username==='string' && /^[a-z0-9_]{1,32}$/i.test(username)?'@'+username:'';
-  const display=nick || (typeof name==='string' && name.trim().slice(0,64)) || 'Гравець';
+  const display=nick || (typeof name==='string' && name.trim().slice(0,64)) || 'Player';
   let avatar='';
   if(typeof photo==='string' && photo.length<=2048 && URL.canParse(photo)){
     const url=new URL(photo);
     if(url.protocol==='https:' && !url.username && !url.password &&
-      /(^|\.)(t\.me|telegram\.org|telesco\.pe|telegram-cdn\.org)$/.test(url.hostname))avatar=url.href;
+      /(^|\.)(t\.me|telegram\.org|telesco\.pe|telegram-cdn\.org|cdn-telegram\.org)$/.test(url.hostname))avatar=url.href;
   }
   return {id,profile:{name:display,avatar}};
 }
@@ -40,5 +41,5 @@ export async function verifyLogin(token:string,bot:string,nonce:string,resolve:J
     issuer,audience:bot,algorithms:['RS256'],requiredClaims:['exp','iat','sub'],maxTokenAge:600
   });
   if(payload.nonce!==nonce)throw Error('Wrong nonce');
-  return identity(payload.id,payload.preferred_username,payload.name,payload.picture);
+  return identity(payload.id,payload.preferred_username??payload.username,payload.name??payload.given_name,payload.picture??payload.photo_url);
 }

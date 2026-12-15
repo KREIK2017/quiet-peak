@@ -1,3 +1,4 @@
+import {t} from '../i18n';
 import * as THREE from 'three';
 import {walnut} from './Frame';
 import { courtroom } from './Court';
@@ -67,7 +68,7 @@ export class ChessScene {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.domElement.id = 'chess-canvas';
     this.renderer.domElement.tabIndex = 0;
-    this.renderer.domElement.setAttribute('aria-label', 'Тривимірна шахова дошка. Клацніть фігуру, потім поле призначення.');
+    this.renderer.domElement.setAttribute('aria-label', t('3D chessboard. Select a piece, then a destination square.'));
     mount.append(this.renderer.domElement);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;

@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {telegramWebhook} from './telegram.ts';
-import {accountRequest} from './accounts.js';
+import {accountRequest,accountId} from './accounts.js';
 export {Player} from './accounts.js';
 import { Chess } from 'chess.js';
 import { fresh, play, side, timeout } from '../src/game/Match.ts';
@@ -10,11 +10,14 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const reply = (data, status=200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if(url.pathname==='/api/telegram')return telegramWebhook(request,env.TELEGRAM_WEBHOOK_SECRET);
+    if(url.pathname==='/api/telegram')return telegramWebhook(request,env.TELEGRAM_WEBHOOK_SECRET,async(chat,choice)=>{
+      const id=env.PLAYERS.idFromName(await accountId(chat));
+      return env.PLAYERS.get(id).chatLanguage(choice);
+    });
     if(request.headers.get('Origin') !== url.origin) return reply(null,403);
-    if(url.pathname==='/api/account')return accountRequest(request,env);
+    if(url.pathname==='/api/account')return accountRequest(request,env,ctx);
     const create = request.method === 'POST' && url.pathname === '/api/rooms';
     if(create){
       const key=request.headers.get('CF-Connecting-IP') || 'local';

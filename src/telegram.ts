@@ -1,3 +1,4 @@
+import {t} from './i18n';
 type MiniApp={
   initData?:string;
   ready():void;
@@ -43,7 +44,7 @@ export function inviteLink(id:string){
 }
 
 export function shareRoom(id:string){
-  const params=new URLSearchParams({url:inviteLink(id),text:'♟ Зіграємо у Funny Chess? Твій суперник уже за дошкою!'});
+  const params=new URLSearchParams({url:inviteLink(id),text:t('♟ Play Funny Chess with me! I’m waiting at the board.')});
   const url='https://t.me/share/url?'+params;
   const app=window.Telegram?.WebApp;
   if(app?.openTelegramLink && app.isVersionAtLeast?.('6.1'))app.openTelegramLink(url);

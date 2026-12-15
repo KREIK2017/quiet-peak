@@ -20,11 +20,11 @@ for(const mini of [true,false]){
       return route.fulfill({json:signedIn?{profile}:{client_id:12345678,nonce:'test-nonce'}});
     });
     await page.goto(mini?'/?tg=1':'/');
-    await page.getByRole('button',{name:'Увійти через Telegram'}).click();
+    await page.getByRole('button',{name:'Sign in with Telegram'}).click();
     await expect(page.locator('#nick')).toHaveText(profile.name);
     await expect(page.locator('#portrait img')).toBeVisible();
-    await page.getByRole('button',{name:'Вийти',exact:true}).click();
-    await expect(page.locator('#nick')).toHaveText('Гість');
+    await page.getByRole('button',{name:'Sign out',exact:true}).click();
+    await expect(page.locator('#nick')).toHaveText('Guest');
     await expect(page.locator('#new-game')).toBeVisible();
   });
 }

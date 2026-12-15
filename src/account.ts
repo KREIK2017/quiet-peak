@@ -1,3 +1,4 @@
+import {t,language} from './i18n';
 import {inTelegram} from './telegram';
 
 type Profile={name:string;avatar:string};
@@ -21,9 +22,9 @@ export function bindAccount(){
   function render(profile?:Profile){
     panel.hidden=false;
     button.disabled=false;
-    nick.textContent=profile?.name??'Гість';
-    note.textContent=profile?'':'Перший вхід створить профіль із ніком і фото.';
-    button.textContent=profile?'Вийти':'Увійти через Telegram';
+    nick.textContent=profile?.name??t('Guest');
+    note.textContent=profile?'':t('First sign-in creates a profile with your name and photo.');
+    button.textContent=profile?t('Sign out'):t('Sign in with Telegram');
     portrait.hidden=!profile;
     portrait.replaceChildren();
     if(profile){
@@ -42,7 +43,7 @@ export function bindAccount(){
 
   async function login(proof?:string){
     if(!proof){
-      note.textContent=mini?'Відкрий гру заново через @FunnyChessGameBot.':'Вхід скасовано.';
+      note.textContent=mini?t('Reopen the game via @FunnyChessGameBot.'):t('Sign-in canceled.');
       return;
     }
     button.disabled=true;
@@ -52,7 +53,7 @@ export function bindAccount(){
       showPlayer(profile);
     }catch{
       button.disabled=false;
-      note.textContent='Не вдалося підтвердити вхід. Відкрий гру заново й повтори спробу.';
+      note.textContent=t('Sign-in failed. Reopen the game and try again.');
     }
   }
 
@@ -65,7 +66,7 @@ export function bindAccount(){
         panel.hidden=true;
         await setup();
       }catch{
-        note.textContent='Не вдалося вийти. Спробуй ще раз.';
+        note.textContent=t('Could not sign out. Try again.');
         button.disabled=false;
       }
     };
@@ -84,14 +85,14 @@ export function bindAccount(){
     if(!client_id||!nonce)return;
     const ready=()=>{
       render();
-      button.onclick=()=>window.Telegram?.Login?.auth({client_id,nonce,scope:['profile'],lang:'uk'},
+      button.onclick=()=>window.Telegram?.Login?.auth({client_id,nonce,scope:['profile'],lang:language},
         result=>void login(result?.id_token));
     };
     if(window.Telegram?.Login)return ready();
     const sdk=document.createElement('script');
     sdk.src='https://oauth.telegram.org/js/telegram-login.js?6';
     sdk.onload=ready;
-    sdk.onerror=()=>{render();note.textContent='Telegram недоступний. Можна грати як гість.';button.disabled=true};
+    sdk.onerror=()=>{render();note.textContent=t('Telegram is unavailable. You can play as a guest.');button.disabled=true};
     document.head.append(sdk);
   }
   const start=()=>void setup().catch(()=>{panel.hidden=true});

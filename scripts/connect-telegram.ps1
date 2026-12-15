@@ -28,11 +28,12 @@ try {
     if ($probe.StatusCode -ne 204) { throw 'Worker ще не готовий. Перевірте деплой і TELEGRAM_WEBHOOK_SECRET.' }
 
     $null = Invoke-ChessBotApi 'setWebhook' @{url=$hook; secret_token=$secret; allowed_updates=@('message')}
-    $null = Invoke-ChessBotApi 'setChatMenuButton' @{menu_button=@{type='web_app';text='Грати';web_app=@{url=$game}}}
+    $null = Invoke-ChessBotApi 'setChatMenuButton' @{menu_button=@{type='web_app';text='Play';web_app=@{url=$game}}}
     $null = Invoke-ChessBotApi 'setMyCommands' @{commands=@(
-        @{command='start';description='Відкрити Funny Chess'},
-        @{command='play';description='Зіграти партію'},
-        @{command='help';description='Як запросити друга'}
+        @{command='start';description='Open Funny Chess'},
+        @{command='play';description='Play a game'},
+        @{command='language';description='Choose a language'},
+        @{command='help';description='How to invite a friend'}
     )}
     $info = Invoke-ChessBotApi 'getWebhookInfo' @{}
     if ($info.url -ne $hook) { throw 'Telegram не підтвердив адресу вебхука.' }
