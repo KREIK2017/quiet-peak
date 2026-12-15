@@ -3,6 +3,8 @@ import {attach,carved,surface} from './Carving';
 
 // Four mitred rails, each with its own grain direction and engraved coordinates.
 export function walnut(board:T.Group){
+  const font='700 62px "Inter Variable", sans-serif';
+  const loaded=document.fonts.load(font,'ABCDEFGH12345678');
   for(let i=0;i<4;i++){
     const c=document.createElement('canvas');c.width=2048;c.height=128;
     const ctx=c.getContext('2d')!;
@@ -20,11 +22,15 @@ export function walnut(board:T.Group){
       }
       ctx.stroke();
     }
-    ctx.font='bold 62px Georgia';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillStyle='#ffe2a2';
-    const letters=['ABCDEFGH','12345678','HGFEDCBA','87654321'][i]!;
-    for(let j=0;j<8;j++)ctx.fillText(letters[j]!,1024+(j-3.5)*2048/9.25,65);
     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+    const drawCoordinates=()=>{
+      ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle='#ffe2a2';
+      const letters=['ABCDEFGH','12345678','HGFEDCBA','87654321'][i]!;
+      for(let j=0;j<8;j++)ctx.fillText(letters[j]!,1024+(j-3.5)*2048/9.25,65);
+      map.needsUpdate=true;
+    };
+    void loaded.then(drawCoordinates,drawCoordinates);
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute([-4.18,0,4.18,4.18,0,4.18,4.625,0,4.625,-4.625,0,4.625],3));
     geo.setAttribute('uv',new T.Float32BufferAttribute([.048,1,.952,1,1,0,0,0],2));

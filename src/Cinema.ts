@@ -36,7 +36,7 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
   const panel=document.createElement('aside');
   panel.className='panel cinema hidden';
   panel.innerHTML=`
-    <header><span>ТИХА ВЕРШИНА</span><h2>Кінотеатр</h2></header>
+    <header><h2>Кінотеатр</h2></header>
     <div class="reel">
       <label>Епізод<select id="show">${Object.entries(shows).map(([v,title])=>`<option value="${v}">${title}</option>`).join('')}</select></label>
       <label>Ходять<select id="cast"><option value="w">Білі</option><option value="b">Чорні</option></select></label>

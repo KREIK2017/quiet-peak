@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter';
 import './styles.css';
 import {invitedRoom,startTelegram} from './telegram';
 import { cinema } from './Cinema';
@@ -13,10 +14,14 @@ import { GameAudio } from './audio/GameAudio';
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Відсутній кореневий елемент застосунку');
 
+const icon=(shape:string)=>`<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${shape}</svg>`;
+const volumeIcon=(on:boolean)=>icon('<path d="M3 9h4l5-4v14l-5-4H3z"/>'+(on?
+  '<path d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/>':'<path d="m16 10 5 5m0-5-5 5"/>'));
+
 app.innerHTML = `
   <main class="shell">
     <div class="scene" id="scene"></div>
-    <header class="brand"><h1>Тиха вершина</h1><p>партія над хмарами</p></header>
+    <header class="brand"><h1>Funny Chess</h1></header>
     <aside class="panel" aria-label="Панель партії">
       <div class="opponent"><div class="avatar" aria-hidden="true">♞</div><div><strong>Олекса</strong><span class="muted" id="engine-level">локальний суперник</span></div></div>
       <div class="status"><strong id="turn-status">Оберіть нову партію</strong><span id="last-status">Дошка готова</span></div>
@@ -38,19 +43,27 @@ app.innerHTML = `
     </aside>
     <div class="menu" id="menu">
       <section class="menu-card">
-        <span class="eyebrow">3D-шахи • онлайн та проти ШІ</span><h2>Тиха<br>вершина</h2>
-        <p>Оберіть колір і запросіть друга за посиланням або зіграйте проти шахового рушія.</p>
+        <header class="menu-heading">
+          <img width="34" height="34" src="./favicon.svg" alt="">
+          <h2>Funny Chess</h2>
+          <button id="menu-sound" aria-label="Звук" title="Звук"></button>
+        </header>
         <div class="settings">
-          <label>Ваш колір<select id="color"><option value="w">Білі</option><option value="b">Чорні</option><option value="random">Випадково</option></select></label>
-          <label>Час на гравця з другом<select id="minutes"><option value="0">Без годинника</option><option value="3">3 хв</option><option value="5">5 хв</option><option value="10">10 хв</option></select></label>
-          <label>Сила суперника<select id="difficulty"><option value="student">Учень</option><option value="tactician">Тактик</option><option value="master">Майстер</option></select></label>
+          <label>${icon('<circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/>')}Ваш колір<select id="color"><option value="w">Білі</option><option value="b">Чорні</option><option value="random">Випадково</option></select></label>
+          <label>${icon('<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>')}Час із другом<select id="minutes"><option value="0">Без годинника</option><option value="3">3 хв</option><option value="5">5 хв</option><option value="10">10 хв</option></select></label>
+          <label>${icon('<path d="M4 19v-3h3v3zm6 0v-8h3v8zm6 0V5h3v14z"/>')}Рівень ШІ<select id="difficulty"><option value="student">Учень</option><option value="tactician">Тактик</option><option value="master">Майстер</option></select></label>
         </div>
-        <div class="menu-buttons"><button class="primary" id="new-game">Нова партія</button><button id="resume-room" hidden>Повернутися в кімнату</button><button id="create-room">Грати з другом · Створити кімнату</button><button id="continue">Продовжити</button><button id="cinema">Кінотеатр</button></div>
+        <div class="menu-buttons">
+          <button class="primary" id="new-game">${icon('<path d="M6 4v16l13-8z" fill="currentColor"/>')}Нова партія</button>
+          <button id="create-room">${icon('<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5"/>')}Грати з другом</button>
+          <button id="cinema">${icon('<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M7 4v16M17 4v16M3 9h4m10 0h4M3 15h4m10 0h4"/>')}Кінотеатр</button>
+          <button id="continue" hidden>Продовжити партію з ШІ</button>
+          <button id="resume-room" hidden>Повернутися в кімнату</button>
+        </div>
       </section>
     </div>
     <div class="menu hidden" id="lobby" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
       <section class="menu-card">
-        <span class="eyebrow">Приватна партія • 2 гравці</span>
         <h2 id="lobby-title"></h2>
         <p id="lobby-note" role="status"></p>
         <div class="menu-buttons">
@@ -292,7 +305,18 @@ byId('hint').addEventListener('click', () => {
   if (move) { selected=move.from;scene.setHighlights(move.from, [move.to], lastMove); showToast(`Спробуйте ${move.from}–${move.to}`); }
 });
 byId('camera').addEventListener('click', () => { cameraMode = (cameraMode + 1) % 3; if (cameraMode === 1) scene.topCamera(); else if (cameraMode === 2) scene.flipCamera(); else scene.resetCamera(); });
-byId('sound').addEventListener('click', () => { const enabled = audio.toggle(); byId('sound').innerHTML = `${enabled ? '♪' : '×'}<br>Звук`; showToast(enabled ? 'Звук увімкнено' : 'Звук вимкнено'); });
+const menuSound=byId('menu-sound');
+function syncSound(){
+  menuSound.innerHTML=volumeIcon(audio.enabled);
+  menuSound.setAttribute('aria-pressed',String(audio.enabled));
+  byId('sound').innerHTML=`${audio.enabled ? '♪' : '×'}<br>Звук`;
+}
+syncSound();
+menuSound.onclick=()=>byId('sound').click();
+byId('sound').addEventListener('click', () => {
+  audio.toggle(); syncSound();
+  if(menu.classList.contains('hidden'))showToast(audio.enabled?'Звук увімкнено':'Звук вимкнено');
+});
 byId('theme').addEventListener('click', () => { game.theme = game.theme === 'sunset' ? 'blue' : 'sunset'; scene.setTheme(game.theme); if(!room.active)game.save(); byId('theme').textContent = game.theme === 'blue' ? 'Вечірнє небо' : 'Синя година'; });
 byId('menu-button').addEventListener('click', () => { if(room.active)return room.leave(); engine.abort(); busy = false; menu.classList.remove('hidden'); continueButton.hidden = !GameController.hasSave(); });
 function requestAction(action:Action){
