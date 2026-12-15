@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import {telegramWebhook} from './telegram.ts';
 import { Chess } from 'chess.js';
 import { fresh, play, side, timeout } from '../src/game/Match.ts';
 
@@ -9,6 +10,7 @@ const reply = (data, status=200) => Response.json(data, {status, headers:{'Cache
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if(url.pathname==='/api/telegram')return telegramWebhook(request,env.TELEGRAM_WEBHOOK_SECRET);
     if(request.headers.get('Origin') !== url.origin) return reply(null,403);
     const create = request.method === 'POST' && url.pathname === '/api/rooms';
     if(create){

@@ -1,4 +1,5 @@
 import './styles.css';
+import {invitedRoom,startTelegram} from './telegram';
 import { cinema } from './Cinema';
 import { titles,type Exit } from './game/episodes';
 import type {Action} from './game/Match';
@@ -55,6 +56,7 @@ app.innerHTML = `
         <div class="menu-buttons">
           <input readonly hidden id="invite" aria-label="Посилання на кімнату">
           <button hidden class="primary" id="copy-invite">Скопіювати посилання</button>
+          <button hidden id="share-telegram">Запросити в Telegram</button>
           <button hidden class="primary" id="join-room">Приєднатися до гри</button>
           <button id="leave-room">До меню</button>
         </div>
@@ -368,4 +370,5 @@ async function receive(state:RoomState){
 const room=new Online(receive,renderUi,showToast);
 window.setInterval(paintClocks,250);
 scene.sync(game.chess); renderUi();
-if(!room.active && !new URLSearchParams(location.search).has('room'))void engine.init().then(renderUi);
+startTelegram();
+if(!room.active && !invitedRoom)void engine.init().then(renderUi);

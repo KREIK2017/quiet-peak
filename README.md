@@ -1,5 +1,15 @@
 # Тиха вершина
 
+## Telegram · @FunnyChessGameBot
+
+1. Опублікуйте проєкт разом із `worker/telegram.ts` у Cloudflare Workers. Перевірте, що `https://funny-chess.pp.ua/?tg=1` відкриває оновлену гру.
+2. У [BotFather](https://t.me/BotFather) відкрийте `/mybots` → `@FunnyChessGameBot` → Bot Settings → Configure Mini App. Увімкніть Main Mini App і вкажіть `https://funny-chess.pp.ua/?tg=1`. Кнопка запуску та запрошення за посиланням працюють незалежно від команд у чаті.
+3. Для команд `/start`, `/play` та `/help` створіть у менеджері паролів окремий випадковий секрет, наприклад 48 латинських літер і цифр. У Cloudflare відкрийте Worker `funny-chess` → Settings → Variables and Secrets. Додайте секрет типу Secret із назвою `TELEGRAM_WEBHOOK_SECRET` та цим значенням. Збережіть зміни та дочекайтесь деплою.
+4. У PowerShell 7.1+ в папці `quiet-peak` запустіть `pwsh -File ./scripts/connect-telegram.ps1`. Скрипт попросить токен BotFather та окремо значення секрету з кроку 3, приховуючи введення. Він перевірить ім’я бота і готовність Worker, зареєструє вебхук, кнопку «Грати» та команди. Токен потрібен лише для звернень до Telegram під час налаштування. Не додавайте його до Git, Vite або повідомлень.
+5. Надішліть боту `/start`. Створіть кімнату й натисніть «Запросити в Telegram». Друг має відкрити посилання на іншому пристрої або в іншому профілі та підтвердити вхід. Запрошення містить ідентифікатор кімнати. Ключ місця залишається в сховищі конкретного браузера або WebView. Відкриття вебверсії з іншого браузера не переносить місце автоматично.
+
+Довідка — [Telegram Mini Apps](https://core.telegram.org/bots/webapps) та [Bot API](https://core.telegram.org/bots/api#setwebhook).
+
 3D-шахи українською мовою. Партія зі Stockfish працює локально. У приватній партії Cloudflare Worker перевіряє ходи, а Durable Object зберігає історію та передає оновлення обом браузерам.
 
 ## Запуск

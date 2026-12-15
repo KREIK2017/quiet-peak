@@ -4,11 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#18232d" />
-    <meta name="description" content="Тиха вершина — атмосферні тривимірні шахи проти локального ШІ." />
+    <meta name="description" content="Funny Chess — 3D-шахи з другом або проти ШІ. Запросіть друга за посиланням і стережіться птеродактиля!" />
+    <script>
+      const params = new URLSearchParams(location.search);
+      if (params.get('tg') === '1' || params.has('tgWebAppStartParam') || location.hash.includes('tgWebAppVersion=')) {
+        const sdk = document.createElement('script');
+        sdk.id = 'telegram-sdk';
+        sdk.src = 'https://telegram.org/js/telegram-web-app.js?65';
+        document.head.append(sdk);
+      }
+    </script>
     <link rel="icon" href="./favicon.svg" />
     <title>Тиха вершина • 3D-шахи</title>
-    <script type="module" crossorigin src="./assets/index-uNiYMXl5.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-C6C4AVF-.css">
+    <script type="module" crossorigin src="./assets/index-Dcl9Ltd6.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-u_4SrOWu.css">
   </head>
   <body>
     <div id="app"></div>

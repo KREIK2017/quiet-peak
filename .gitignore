@@ -5,3 +5,5 @@ playwright-report/
 .playwright-mcp/
 .capture-cache/
 .wrangler/
+.dev.vars*
+.env*

@@ -1,4 +1,5 @@
 import type {Color} from 'chess.js';
+import {inTelegram,invitedRoom,inviteLink,shareRoom} from './telegram';
 import {remaining,type Action,type Match} from './game/Match';
 
 export interface RoomState extends Match {
@@ -9,7 +10,8 @@ export interface RoomState extends Match {
 }
 const prefix='quiet-peak-seat:';
 const recent=prefix+'recent';
-const roomUrl=(id:string)=>location.origin+location.pathname+'?room='+id;
+const roomUrl=(id:string)=>location.origin+location.pathname+'?room='+id+(inTelegram?'&tg=1':'');
+const invitation=(id:string)=>inTelegram?inviteLink(id):roomUrl(id);
 const terminal:Record<number,string>={
   4001:'Партію відкрито в іншій вкладці.',
   4003:'Обидва місця вже зайняті.',
@@ -43,15 +45,18 @@ export class Online {
     const link=document.querySelector<HTMLInputElement>('#invite')!;
     const join=document.getElementById('join-room')!;
     const copy=document.getElementById('copy-invite')!;
+    const telegram=document.getElementById('share-telegram')!;
+    telegram.onclick=()=>shareRoom(this.id);
     const show=(heading:string,detail:string)=>{
       lobby.classList.remove('hidden');
       title.textContent=heading;note.textContent=detail;
-      join.hidden=copy.hidden=link.hidden=true;
+      join.hidden=copy.hidden=link.hidden=telegram.hidden=true;
     };
     this.error=message=>show('Кімната недоступна',message);
     this.wait=()=>{
       show('Запросіть друга','Надішліть посилання. Партія почнеться, коли друг приєднається. Кімната діє 24 години після останнього ходу.');
-      link.hidden=copy.hidden=false;link.value=roomUrl(this.id);
+      link.hidden=copy.hidden=false;link.value=invitation(this.id);
+      telegram.hidden=!inTelegram && location.hostname!=='funny-chess.pp.ua';
     };
     const connect=()=>{
       this.active=true;
@@ -79,20 +84,20 @@ export class Online {
     document.getElementById('leave-room')!.onclick=()=>this.leave();
     const share=async()=>{
       try{
-        await navigator.clipboard.writeText(roomUrl(this.id));
+        await navigator.clipboard.writeText(invitation(this.id));
         if(lobby.classList.contains('hidden'))this.notify('Посилання скопійовано');
         else note.textContent='Скопійовано! Надішліть посилання другу й залиште цю вкладку відкритою.';
       }catch{
-        if(link.hidden || lobby.classList.contains('hidden'))window.prompt('Посилання на кімнату',roomUrl(this.id));
+        if(link.hidden || lobby.classList.contains('hidden'))window.prompt('Посилання на кімнату',invitation(this.id));
         else {link.select();note.textContent='Скопіюйте виділене посилання.';}
       }
     };
     copy.onclick=share;
     document.getElementById('room-link')!.onclick=share;
 
-    const id=new URLSearchParams(location.search).get('room');
+    const id=invitedRoom;
     if(!id)return;
-    if(!/^[a-f0-9-]{36}$/.test(id)){this.error('Перевірте посилання на кімнату.');return;}
+    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)){this.error('Перевірте посилання на кімнату.');return;}
     this.id=id;
     try{
       const saved=localStorage.getItem(prefix+id);
@@ -165,5 +170,5 @@ export class Online {
     this.socket.send(JSON.stringify({round:this.state.round,ply:this.state.moves.length,uci,action}));
     return true;
   }
-  leave(){location.replace(location.pathname);}
+  leave(){location.replace(location.pathname+(inTelegram?'?tg=1':''));}
 }
