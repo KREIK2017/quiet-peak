@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {telegramWebhook} from './telegram.ts';
-import {accountRequest,accountId} from './accounts.js';
+import {accountRequest,accountId,deliverWelcome} from './accounts.js';
 export {Player} from './accounts.js';
 import { Chess } from 'chess.js';
 import { fresh, play, side, timeout } from '../src/game/Match.ts';
@@ -12,9 +12,12 @@ const reply = (data, status=200) => Response.json(data, {status, headers:{'Cache
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if(url.pathname==='/api/telegram')return telegramWebhook(request,env.TELEGRAM_WEBHOOK_SECRET,async(chat,choice)=>{
+    if(url.pathname==='/api/telegram')return telegramWebhook(request,env.TELEGRAM_WEBHOOK_SECRET,async(chat,choice,start)=>{
       const id=env.PLAYERS.idFromName(await accountId(chat));
-      return env.PLAYERS.get(id).chatLanguage(choice);
+      const player=env.PLAYERS.get(id);
+      const lang=await player.chatLanguage(choice);
+      if(start)ctx.waitUntil(deliverWelcome(player,env.TELEGRAM_BOT_TOKEN,chat,lang));
+      return lang;
     });
     if(request.headers.get('Origin') !== url.origin) return reply(null,403);
     if(url.pathname==='/api/account')return accountRequest(request,env,ctx);

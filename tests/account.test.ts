@@ -6,13 +6,35 @@ vi.mock('cloudflare:workers',()=>({DurableObject:class{
   constructor(ctx:{storage:Map<string,unknown>}){this.ctx=ctx}
 }}));
 // @ts-expect-error Worker entry points are JavaScript.
-import {accountRequest,Player} from '../worker/accounts.js';
+import {accountRequest,Player,deliverWelcome} from '../worker/accounts.js';
 
-it('restores a signed profile across tabs and welcomes only once',async()=>{
+function createPlayer(){
   const storage=new Map();
-  const player=new Player({storage:{transaction:(fn:Function)=>fn({
+  return new Player({storage:{put:(key:string,data:unknown)=>storage.set(key,data),transaction:(fn:Function)=>fn({
     get:(key:string)=>structuredClone(storage.get(key)),put:(key:string,data:unknown)=>storage.set(key,data)
   })}});
+}
+
+it('skips guests and retries missed welcomes until Telegram confirms',async()=>{
+  const player=createPlayer();
+  const post=vi.fn().mockResolvedValueOnce(Response.json({ok:false,error_code:403},{status:403}))
+    .mockResolvedValueOnce(Response.json({ok:true}));
+  vi.stubGlobal('fetch',post);
+  const deliver=(token='test')=>deliverWelcome(player,token,123,'uk');
+  try{
+    await deliver();
+    await player.login({name:'Tester',avatar:''});
+    await deliver('');
+    expect(post).not.toHaveBeenCalled();
+    await deliver();
+    await deliver();
+    await deliver();
+    expect(post).toHaveBeenCalledTimes(2);
+  }finally{vi.unstubAllGlobals()}
+});
+
+it('restores a signed profile across tabs and welcomes only once',async()=>{
+  const player=createPlayer();
   const bot='9267726373';
   const env={TELEGRAM_CLIENT_ID:bot,TELEGRAM_BOT_TOKEN:'test-only',
     CREATE_LIMIT:{limit:()=>({success:true})},PLAYERS:{idFromName:(id:string)=>id,get:()=>player}};

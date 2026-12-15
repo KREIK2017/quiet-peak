@@ -7,6 +7,18 @@ const cookie=(key,value,age,mini=false)=>'__Host-'+key+'='+value+'; Path=/; Http
   (mini?'; SameSite=None; Partitioned':'; SameSite=Lax');
 
 export class Player extends DurableObject {
+  async claimWelcome(){
+    return this.ctx.storage.transaction(async tx=>{
+      if(!await tx.get('account'))return false;
+      const state=await tx.get('welcome');
+      if(state?.sent || state?.until>Date.now())return false;
+      await tx.put('welcome',{until:Date.now()+30000});
+      return true;
+    });
+  }
+  async finishWelcome(sent){
+    await this.ctx.storage.put('welcome',{sent});
+  }
   async chatLanguage(choice){
     if(choice)await this.ctx.storage.put('chatLanguage',choice);
     return choice??await this.ctx.storage.get('chatLanguage');
@@ -34,6 +46,12 @@ export class Player extends DurableObject {
       return null;
     });
   }
+}
+
+export async function deliverWelcome(player,token,id,language){
+  if(!token || !await player.claimWelcome())return;
+  const sent=await welcomePlayer(token,id,language);
+  await player.finishWelcome(sent);
 }
 
 export async function accountRequest(request,env,ctx){
@@ -84,10 +102,9 @@ export async function accountRequest(request,env,ctx){
     return send(null,401);
   }
   const account=await accountId(identity.id);
-  const session=await player(account).login(identity.profile);
-  if(session.created && env.TELEGRAM_BOT_TOKEN){
-    ctx.waitUntil(welcomePlayer(env.TELEGRAM_BOT_TOKEN,identity.id,body.language));
-  }
+  const profileStore=player(account);
+  const session=await profileStore.login(identity.profile);
+  ctx.waitUntil(deliverWelcome(profileStore,env.TELEGRAM_BOT_TOKEN,identity.id,body.language));
   if(!mini)headers.append('Set-Cookie',cookie(challenge,'',0));
   headers.append('Set-Cookie',cookie(key,account+'.'+session.token,lifetime,mini));
   return send({profile:identity.profile,created:session.created});

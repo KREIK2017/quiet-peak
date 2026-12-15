@@ -16,10 +16,13 @@ export async function welcomePlayer(token:string,chat:number,language:unknown){
         [{text:messages[lang].playButton,web_app:{url:game+'&lang='+lang}}]
       ]}})
     });
-    if(!response.ok)console.warn('Welcome message rejected',response.status);
+    const result=await response.json() as {ok?:boolean;error_code?:number};
+    if(response.ok && result.ok===true)return true;
+    console.warn('Welcome message rejected',result.error_code??response.status);
   }catch{console.warn('Welcome message unavailable')}
+  return false;
 }
-type Preference=(chat:number,choice?:Lang)=>Promise<Lang|undefined>;
+type Preference=(chat:number,choice?:Lang,start?:boolean)=>Promise<Lang|undefined>;
 const choices={English:'en','Українська':'uk','Русский':'ru'} as const;
 const messages={
   en:{
@@ -60,7 +63,7 @@ export async function telegramWebhook(request:Request,secret?:string,preference?
   const choice=command==='en'||command==='uk'||command==='ru'?command:
     Object.hasOwn(choices,text)?choices[text as keyof typeof choices]:undefined;
   if(!command&&!choice)return new Response(null,{status:204});
-  const saved=await preference?.(chat_id,choice);
+  const saved=await preference?.(chat_id,choice,command==='start');
   const lang=choice??saved;
   const m=messages[lang??'en'];
   const reply={method:'sendMessage',chat_id};
