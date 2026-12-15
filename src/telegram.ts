@@ -1,4 +1,5 @@
 type MiniApp={
+  initData?:string;
   ready():void;
   expand():void;
   openTelegramLink?(url:string):void;
@@ -7,7 +8,9 @@ type MiniApp={
 };
 
 declare global {
-  interface Window { Telegram?:{WebApp?:MiniApp} }
+  interface Window { Telegram?:{WebApp?:MiniApp;Login?:{
+    auth(options:{client_id:number;nonce:string;scope:string[];lang:string},callback:(result:{id_token?:string}|null)=>void):void
+  }} }
 }
 
 const query=new URLSearchParams(location.search);
@@ -18,6 +21,8 @@ export const inTelegram=query.get('tg')==='1' || query.has('tgWebAppStartParam')
 // A launch parameter is only an invitation. The server still assigns and verifies seats.
 export const invitedRoom=query.get('room') ||
   (launch?.startsWith('room_')?launch.slice(5):null);
+
+export const launchMode=inTelegram && !invitedRoom ? query.get('mode') : null;
 
 export function startTelegram(){
   if(!inTelegram)return;

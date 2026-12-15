@@ -14,7 +14,11 @@ it('відхиляє запити без налаштованого або з н
 it.each(['/start','/play','/help@FunnyChessGameBot','/start invite'])('%s відкриває гру',async text=>{
   const response=await call(text);
   expect(await response.json()).toMatchObject({method:'sendMessage',chat_id:123,
-    reply_markup:{inline_keyboard:[[{web_app:{url:'https://funny-chess.pp.ua/?tg=1'}}]]}});
+    reply_markup:{inline_keyboard:[
+      [{web_app:{url:'https://funny-chess.pp.ua/?tg=1'}}],
+      [{web_app:{url:'https://funny-chess.pp.ua/?tg=1&mode=friend'}},
+       {web_app:{url:'https://funny-chess.pp.ua/?tg=1&mode=cinema'}}]
+    ]}});
 });
 it('ігнорує групи й невідомі команди',async()=>{
   expect((await call('/help','testing','group')).status).toBe(204);

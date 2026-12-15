@@ -1,8 +1,8 @@
 const game='https://funny-chess.pp.ua/?tg=1';
 const commands:Record<string,string>={
-  start:'♟ Вітаю у Funny Chess! Тут на ферзя може чекати птеродактиль. Грай проти ШІ або запроси друга за посиланням.',
+  start:'У Funny Chess ферзя можна втратити за один хід. А потім побачити, як він відлітає на повітряній кулі. 🎈\n\nЗіграємо?',
   play:'Дошка готова. Вибери колір і суперника.',
-  help:'Натисни «Грати», вибери колір та час, а потім «Грати з другом». Надішли запрошення в чат. Щоб повернутися до партії, відкрий її в тому самому браузері або застосунку.'
+  help:'Натисни «Грати з другом», вибери колір і час, потім натисни «Створити кімнату». Надішли другу посилання з кімнати.\n\nЩоб повернутися до партії, відкрий гру в тому самому застосунку або браузері.'
 };
 
 export async function telegramWebhook(request:Request,secret?:string){
@@ -20,6 +20,10 @@ export async function telegramWebhook(request:Request,secret?:string){
   }
   return Response.json({
     method:'sendMessage',chat_id:message.chat.id,text:commands[match[1]!.toLowerCase()],
-    reply_markup:{inline_keyboard:[[{text:'♟ Грати',web_app:{url:game}}]]}
+    reply_markup:{inline_keyboard:[
+      [{text:'Грати',web_app:{url:game}}],
+      [{text:'Грати з другом',web_app:{url:game+'&mode=friend'}},
+       {text:'Кінотеатр',web_app:{url:game+'&mode=cinema'}}]
+    ]}
   });
 }

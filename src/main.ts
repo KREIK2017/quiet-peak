@@ -1,8 +1,9 @@
 import '@fontsource-variable/inter';
 import './styles.css';
+import {bindAccount} from './account';
 import {bindSnapshots} from './snapshot';
 import {glyph,icon,logo,volumeIcon} from './icons';
-import {invitedRoom,startTelegram} from './telegram';
+import {invitedRoom,launchMode,startTelegram} from './telegram';
 import { cinema } from './Cinema';
 import { titles,type Exit } from './game/episodes';
 import type {Action} from './game/Match';
@@ -64,6 +65,12 @@ app.innerHTML = `
           <h2>Funny Chess</h2>
           <button id="menu-sound" aria-label="Звук" title="Звук"></button>
         </header>
+        <div id="account" hidden>
+          <div class="player"><span id="portrait" hidden></span><strong id="nick">Гість</strong>
+            <button id="login">Увійти через Telegram</button>
+          </div>
+          <small id="account-note" role="status"></small>
+        </div>
         <div class="settings">
           <label>${icon('<circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/>')}Ваш колір<select id="color"><option value="w">Білі</option><option value="b">Чорні</option><option value="random">Випадково</option></select></label>
           <label>${icon('<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>')}Час із другом<select id="minutes"><option value="0">Без годинника</option><option value="3">3 хв</option><option value="5">5 хв</option><option value="10">10 хв</option></select></label>
@@ -75,6 +82,7 @@ app.innerHTML = `
           <button id="cinema">${glyph('film')}Кінотеатр</button>
           <button id="continue" hidden>Продовжити партію з ШІ</button>
           <button id="resume-room" hidden>Повернутися в кімнату</button>
+          <button id="friend-back" hidden>${glyph('back')}До меню</button>
         </div>
       </section>
     </div>
@@ -446,4 +454,31 @@ const room=new Online(receive,renderUi,showToast);
 window.setInterval(paintClocks,250);
 scene.sync(game.chess); renderUi();
 startTelegram();
+bindAccount();
+if(!room.active && (launchMode==='cinema' || launchMode==='friend')){
+  const url=new URL(location.href);
+  url.searchParams.delete('mode');
+  history.replaceState(history.state,'',url);
+  if(launchMode==='cinema')byId('cinema').click();
+  else {
+    const back=byId('friend-back');
+    const create=byId('create-room');
+    const title=menu.querySelector('h2')!;
+    const normal=[byId('difficulty').closest('label')!,byId('new-game'),byId('cinema'),
+      continueButton,byId('resume-room')].filter(el=>!el.hidden);
+    normal.forEach(el=>el.hidden=true);
+    title.textContent='Грати з другом';
+    create.classList.add('primary');
+    create.lastChild!.textContent='Створити кімнату';
+    back.hidden=false;
+    back.onclick=()=>{
+      normal.forEach(el=>el.hidden=false);
+      title.textContent='Funny Chess';
+      create.classList.remove('primary');
+      create.lastChild!.textContent='Грати з другом';
+      back.hidden=true;
+      create.focus();
+    };
+  }
+}
 if(!room.active && !invitedRoom)void engine.init().then(renderUi);

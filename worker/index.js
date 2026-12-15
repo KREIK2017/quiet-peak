@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {telegramWebhook} from './telegram.ts';
+import {accountRequest} from './accounts.js';
+export {Player} from './accounts.js';
 import { Chess } from 'chess.js';
 import { fresh, play, side, timeout } from '../src/game/Match.ts';
 
@@ -12,6 +14,7 @@ export default {
     const url = new URL(request.url);
     if(url.pathname==='/api/telegram')return telegramWebhook(request,env.TELEGRAM_WEBHOOK_SECRET);
     if(request.headers.get('Origin') !== url.origin) return reply(null,403);
+    if(url.pathname==='/api/account')return accountRequest(request,env);
     const create = request.method === 'POST' && url.pathname === '/api/rooms';
     if(create){
       const key=request.headers.get('CF-Connecting-IP') || 'local';
