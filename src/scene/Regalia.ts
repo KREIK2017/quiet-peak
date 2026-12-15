@@ -63,39 +63,6 @@ export function referee(parent:T.Group,white:boolean){
   attach(whistle,new T.TorusGeometry(.019,.006,5,10),metal,0,0,.051);
 }
 
-// Articulated parade glove. The palm faces +Z, the wrist is at the origin.
-export function glove(parent:T.Group,white:boolean){
-  const wrist=pivot(parent);
-  const silk=surface(white?0xfff0cc:0xb5c6e7),cuff=surface(white?0x922435:0x482777);
-  const gold=surface(white?0xf8b83c:0xffc15c,.36),stone=surface(white?0x0b947e:0xaf84ff,.2);
-  attach(wrist,loft([[-.214,.032,.035,0],[-.18,.107,.079,0],[-.067,.117,.086,0],[.01,.087,.07,0]],12),cuff);
-  for(const y of [-.157,-.057]){
-    attach(wrist,loft([[y-.012,.116,.085,0],[y,.125,.095,0],[y+.011,.115,.086,0]],12),gold);
-  }
-  attach(wrist,new T.OctahedronGeometry(.046),stone,0,-.106,.094).scale.set(.87,1.12,.55);
-  attach(wrist,loft([[-.045,.082,.062,0],[.052,.137,.076,0],[.156,.156,.061,0],[.205,.127,.044,0],[.218,.08,.04,0]],12),silk);
-  const fingers=[.179,.225,.208,.153].map((length,i)=>{
-    const base=pivot(wrist,(i-1.5)*.068,.17,0);
-    const mid=pivot(base,0,length*.53,0);
-    for(const segment of [base,mid]){
-      const len=length*(segment===base?.54:.46);
-      attach(segment,loft([[-.012,.03,.032,0],[.01,.036,.039,0],[len-.015,.031,.034,0],[len,.024,.027,0],[len+.01,0,0,0]],8),silk);
-    }
-    return {base,mid};
-  });
-  const thumb=pivot(wrist,-.099,.054,.023);
-  attach(thumb,loft([[-.034,.046,.048,0],[.056,.054,.058,.013],[.126,.042,.044,.035],[.16,.025,.032,.054],[.176,0,0,.06]],9),silk);
-  return {wrist,fold(curl:number){
-    fingers.forEach(({base,mid},i)=>{
-      base.rotation.z=(1.5-i)*.115*(1-curl);
-      base.rotation.x=.08+(.98+i*.084)*curl;
-      mid.rotation.x=.08+1.27*curl;
-    });
-    thumb.rotation.z=1-.5*curl;
-    thumb.rotation.x=.33+.52*curl;
-  }};
-}
-
 export function bullCrest(parent:T.Group,white:boolean){
   const crest=pivot(parent);
   const brass=surface(white?0xb75023:0xdf9942,.36),bone=surface(0xffefd3),red=surface(0xa32a26);
@@ -112,45 +79,6 @@ export function bullCrest(parent:T.Group,white:boolean){
   attach(crest,turn([[.295,.616],[.312,.636],[.316,.68],[.306,.703]],20),red);
   attach(crest,new T.TorusGeometry(.072,.014,7,18),brass,0,.356,.24);
   return crest;
-}
-
-// Two articulated sleeves follow the hand without sliding the cuff off the wrist.
-export function sleeve(parent:T.Group,white:boolean,royal:boolean){
-  const joint=pivot(parent);
-  const wool=surface(white?(royal?0xa82d40:0x155651):(royal?0x522982:0x622340));
-  const velvet=surface(white?(royal?0x701626:0x0b413f):(royal?0x371b5d:0x48152d));
-  const rim=surface(white?0xe9a33e:0xabbce3,.33);
-  const arm=pivot(joint),elbow=pivot(joint);
-  attach(arm,turn([[0,0],[.088,.007],[.106,.215],[.087,.413],[.083,.717],[.066,.92],[0,1.04]],10),wool);
-  attach(arm,turn([[.096,.239],[.108,.28],[.1,.325]],10),rim);
-  attach(elbow,turn([[0,-.01],[.074,0],[.082,.27],[.065,.7],[.06,1],[0,1]],10),velvet);
-  attach(elbow,turn([[.067,.641],[.072,.666],[.068,.744]],10),rim);
-  const cap=attach(joint,new T.DodecahedronGeometry(.081),wool);
-  const shoulder=attach(joint,new T.DodecahedronGeometry(.11),wool);
-  const vec=new T.Vector3(),axis=new T.Vector3(0,1,0),tip=new T.Vector3();
-  function aim(part:T.Group,start:T.Vector3,end:T.Vector3,width:number){
-    vec.subVectors(end,start);
-    part.position.copy(start);
-    part.scale.set(width,Math.max(.0001,vec.length()),width);
-    part.quaternion.setFromUnitVectors(axis,vec.normalize());
-  }
-  return (x:number,y:number,hand:T.Group,amount:number)=>{
-    joint.visible=amount>.001;
-    if(!joint.visible)return;
-    const width=amount*(royal?1:.8);
-    tip.set(0,royal?-.146:-.021,0).applyEuler(hand.rotation).multiplyScalar(amount).add(hand.position);
-    shoulder.position.set(x+.117,y,.074);
-    shoulder.scale.setScalar(width);
-    const length=shoulder.position.distanceTo(tip);
-    const slack=Math.sqrt(Math.max(.004,(royal?.079:.059)-length*length*.25));
-    cap.position.lerpVectors(shoulder.position,tip,.51);
-    cap.position.x+=.051;
-    cap.position.y-=slack*.81;
-    cap.position.z+=slack*.74;
-    cap.scale.setScalar(width);
-    aim(arm,shoulder.position,cap.position,width);
-    aim(elbow,cap.position,tip,width);
-  };
 }
 
 // Two pairs of little shoes. Each step has a planted heel and a rolling toe.

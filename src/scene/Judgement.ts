@@ -184,7 +184,7 @@ export function judgement(stage:T.Group,queen:T.Group,victim:T.Group,white:boole
       queen.position.set(-1.04*(1-settle),.29*rise+.036*rise*Math.sin(t*tau*3)+.135*arc(settle),0);
       queen.rotation.set(-.122*rise+.173*hit,.39+.21*rise,.085*rise-.188*hit);
       robe(queen,t,rise);
-      queen.userData.mood=t<.18?'alert':t<.48?'brace':t<.77?'alert':'wink';
+      queen.userData.mood=t<.18?'alert':t<.48?'brace':t<.77?'alert':t<.816?'wink':'happy';
       victim.userData.mood=t<.09?'idle':t<.18?'wonder':t<.69?'awe':'brace';
       const look=ease(t,.08,.28)*(1-ease(t,.646,.69));
       // The tip meets the actual carving first. Carry its velocity into

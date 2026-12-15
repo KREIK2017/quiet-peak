@@ -8,6 +8,7 @@ const sizes={p:[.267,.45],r:[.346,.72],n:[.325,.33],b:[.311,.78],q:[.36,.91],k:[
 export const pieceHeight={p:.83,r:.916,n:1.199,b:1.289,q:1.324,k:1.479} as const;
 export function figure(type:PieceSymbol,color:Color){
   const g=new T.Group(), white=color==='w';
+  g.userData.color=color;
   const clay=surface(white?0xffebc3:0x344664),edge=surface(white?0xca8737:0x8dbddd,.38);
   const dark=surface(white?0x713818:0x14203c),gem=surface(white?0x178277:0xb75953,.2);
   const [radius,h]=sizes[type];
@@ -37,13 +38,21 @@ export function figure(type:PieceSymbol,color:Color){
     attach(horse,loft([[.28,.21,.205,0],[.4,.205,.226,-.025],[.57,.157,.18,-.086],[.72,.126,.159,-.075],[.85,.137,.164,-.045],[.98,.12,.143,0],[1.047,.062,.105,0],[1.06,0,0,0]],12),clay);
     const head=attach(horse,loft([[-.3,.105,.094,0],[-.263,.117,.11,0],[-.168,.097,.088,0],[.035,.152,.147,0],[.145,.144,.139,0],[.233,.086,.091,0],[.248,0,0,0]],12),clay,0,.872,.13);
     head.rotation.x=-1.05;
+    // Close the front of the head past the noseband, rounding down to the chin.
+    const muzzle=attach(head,loft([
+      [-.412,0,0,.023],[-.406,.068,.052,.022],[-.378,.112,.094,.009],
+      [-.336,.127,.106,0],[-.296,.115,.104,-.003],[-.256,.11,.1,0],[-.248,0,0,0]
+    ],14),surface(white?0xe4b88c:0x516589));
+    muzzle.name='muzzle';
     const mane=attach(horse,carved([[.03,1.017],[-.103,1.075],[-.21,1],[-.187,.977],[-.292,.882],[-.247,.87],[-.343,.748],[-.297,.73],[-.378,.567],[-.331,.56],[-.35,.405],[-.236,.452],[-.18,.74]],.091),dark);
     mane.rotation.y=-Math.PI/2;
     for(const s of [-1,1]){
       attach(horse,loft([[.989,.061,.079,0],[1.076,.054,.072,-.009],[1.199,0,0,.037]],7),clay,s*.088);
       cord(horse,edge,.013,[s*.116,1.026,-.058],[s*.159,.86,.089],[s*.101,.725,.342]);
       attach(horse,new T.OctahedronGeometry(.034),gem,s*.157,.847,.098);
-      attach(horse,new T.SphereGeometry(.024,7,5),dark,s*.065,.766,.422);
+      const nostril=attach(muzzle,new T.SphereGeometry(.024,9,7),dark,s*.063,-.375,.081);
+      nostril.rotation.set(.68,.4*s,.27*s);
+      nostril.scale.set(.76,1.1,.29);
     }
     attach(head,turn([[.116,-.246],[.116,-.207]],12),edge);
   }else if(type==='b'){
@@ -83,6 +92,7 @@ export function expression(g:T.Group,type:PieceSymbol,seed:number){
   const pupil=new T.MeshBasicMaterial({color:0x160f21}), ivory=new T.MeshBasicMaterial({color:0xfff9df});
   const wet=new T.MeshBasicMaterial({color:0xc9faff});
   const blue=new T.MeshBasicMaterial({color:0x267698});
+  const trim=g.userData.color==='b'?new T.MeshBasicMaterial({color:0xb8cbe4}):pupil;
   const eyes=[-1,1].map(s=>{
     const socket=new T.Group();face.add(socket);
     socket.position.x=s*(horse?.122:.073);
@@ -92,15 +102,19 @@ export function expression(g:T.Group,type:PieceSymbol,seed:number){
     const eye=attach(socket,new T.SphereGeometry(.072,10,7),ivory);
     eye.scale.z=.72;
     const iris=attach(socket,new T.SphereGeometry(.037,9,6),pupil,0,0,.043);
-    const brow=attach(socket,carved([[-.055,0],[.046,-.007],[.055,.009],[-.044,.023]],.009,.002),pupil,0,.092,.032);
+    const brow=attach(socket,carved([[-.052,.005],[-.025,.018],[.022,.017],[.052,.008],
+      [.046,-.006],[-.01,0],[-.045,-.008]],.009,.002),trim,0,.092,horse?.035:.055);
+    const lid=attach(socket,new T.TorusGeometry(.051,.011,7,16,Math.PI),trim,0,0,.049);
+    lid.scale.set(1,.51,1);
     const shine=attach(iris,new T.SphereGeometry(.012,6,5),wet,-.011,.012,.033);
     const color=attach(iris,new T.RingGeometry(.021,.032,14),blue,0,0,.031);
     const tear=attach(socket,new T.SphereGeometry(.012,6,5),wet,s*.026,-.058,.031);
     tear.scale.set(1.37,.54,.67);
-    return {eye,iris,brow,shine,color,tear,s};
+    return {eye,iris,brow,lid,shine,color,tear,s};
   });
   const mouth=new T.Group();face.add(mouth);
-  mouth.position.set(0,horse?-.226:-.094,horse?.237:.031);
+  mouth.position.set(0,horse?-.253:-.094,horse?.339:.037);
+  if(horse)mouth.rotation.x=.32;
   const smile=attach(mouth,new T.TorusGeometry(.051,.012,5,12,Math.PI),pupil);
   const gasp=attach(mouth,new T.RingGeometry(.012,.036,10),pupil);
   const breath=attach(mouth,new T.CircleGeometry(.046,14),pupil);
@@ -113,15 +127,19 @@ export function expression(g:T.Group,type:PieceSymbol,seed:number){
     const blink=Math.pow(Math.max(0,Math.cos(phase*1.72)),220);
     const fear=mood==='check'||mood==='shock', joy=mood==='happy'||mood==='wink';
     const awe=mood==='awe',wide=awe||fear||mood==='wonder'||mood==='down';
-    for(const {eye,iris,brow,shine,color,tear,s} of eyes){
+    for(const {eye,iris,brow,lid,shine,color,tear,s} of eyes){
       const shut=mood==='sleep'||mood==='brace'||(mood==='wink'&&s===1);
-      const open=awe?1.19+.04*Math.sin(phase*6):shut?.09:Math.max(.09,(wide?1.22:joy?.65:1)-blink);
+      const open=awe?1.19+.04*Math.sin(phase*6):shut?0:mood==='wink'?1:
+        Math.max(0,(wide?1.22:joy?.84:1)-blink);
+      lid.visible=open<.24;
+      lid.rotation.z=mood==='sleep'?Math.PI:mood==='brace'?s*.31:0;
+      eye.visible=iris.visible=!lid.visible;
       eye.scale.y=open;iris.scale.y=open;
       iris.position.x=awe?-.01*s:horse?-s*.018:.014*Math.sin(phase*2.35);
       iris.position.y=awe?.039+.002*Math.sin(phase*18):shut?0:mood==='down'?-.023:wide?.022:0;
       shine.visible=color.visible=tear.visible=awe;
       brow.rotation.z=s*(awe?-.32:fear?-.47:mood==='alert'||mood==='brace'?.38:.05*Math.sin(phase));
-      brow.position.y=awe?.119+.003*Math.cos(phase*16):wide?.115:shut?.044:.09;
+      brow.position.y=awe?.119+.003*Math.cos(phase*16):wide?.115:shut?.067:.093;
     }
     smile.visible=!wide;
     smile.rotation.z=mood==='brace'||mood==='sleep'?0:Math.PI;
@@ -131,8 +149,7 @@ export function expression(g:T.Group,type:PieceSymbol,seed:number){
     breath.visible=lip.visible=tongue.visible=awe;
     breath.scale.set(1.37,.79+.09*Math.sin(phase*7),1);
     lip.scale.copy(breath.scale);
-    mouth.position.z=horse?.289:.037;
-    mouth.position.y=(horse?-.226:-.094)-(awe?.013:0);
+    mouth.position.y=(horse?-.253:-.094)-(awe?.013:0);
   };
 }
 

@@ -5,7 +5,8 @@ import {attach,carved,surface,turn} from './Carving';
 import {facePoint,pieceHeight} from './Figures';
 import {mountKnight} from './Gallop';
 import {judgement} from './Judgement';
-import {boots,bullCrest,glove,pivot,sleeve,star} from './Regalia';
+import {boots,bullCrest,pivot,star} from './Regalia';
+import {makeArm,pawnGlove,royalGlove} from './Hands';
 import {arc,burst,defeated,dust,ease,mix,paint,phase,pulse,shockwave,tau,type Performance} from './Stagecraft';
 
 type Cast={stage:T.Group;actor:T.Group;target:T.Group;white:boolean;face:number};
@@ -13,41 +14,46 @@ type Cast={stage:T.Group;actor:T.Group;target:T.Group;white:boolean;face:number}
 function shieldBash({stage,actor,target,white}:Cast):Performance{
   const shield=actor.getObjectByName('shield')!;
   const rest=shield.position.clone(),orientation=shield.rotation.clone();
-  const hand=pivot(stage);
-  const arm=sleeve(stage,white,false);
+  const {hand,silk,reach}=makeArm(stage,white,false);
+  pawnGlove(hand,silk);
   const wood=surface(white?0x9e461c:0x432647),band=surface(white?0xffbe53:0xa8c2ee,.3);
   const trim=surface(white?0x602513:0x1e1833);
   attach(hand,turn([[0,-.139],[.053,-.122],[.047,-.075],[.04,.094],[.088,.416],[.104,.539],[.097,.589],[.054,.63],[0,.636]],10),wood);
   for(const [y,r] of [[-.102,.051],[.087,.047],[.471,.102],[.565,.107]] as const){
     attach(hand,turn([[r-.007,y-.021],[r,y-.012],[r,y+.01],[r-.006,y+.016]],10),y>.44?band:trim);
   }
-  attach(hand,new T.DodecahedronGeometry(.104),surface(white?0xffedc4:0x859cc7));
   const glint=attach(hand,carved(star(4,.25),.01,.003),paint(0xffe6a3),0,.511,.11);
   const impact=burst(stage),puff=dust(stage),rebound=dust(stage,6);
   const height=pieceHeight[target.userData.type as PieceSymbol]*target.scale.y;
   return {duration:2220,sample:.394,cues:[[.077,'step'],[.139,'clang'],[.293,'draw'],[.44,'swing'],[.529,'bonk'],[.644,'pop'],[.836,'step'],[.875,'step'],[.996,'step']],
     pose(t){
-      const cover=ease(t,0,.147)*(1-ease(t,.218,.36)),wind=pulse(t,.19,.516);
-      const swing=ease(t,.413,.548),recoil=pulse(t,.535,.69);
-      const bash=ease(t,.407,.54)*(1-ease(t,.578,.741));
+      const cover=ease(t,0,.147)*(1-ease(t,.218,.36)),wind=ease(t,.217,.364)*(1-ease(t,.411,.528));
+      const swing=ease(t,.403,.549),recoil=pulse(t,.544,.694);
+      const bash=ease(t,.406,.536)*(1-ease(t,.571,.736));
       const march=ease(t,.748,1),feet=2*phase(t,.748,1);
       const show=ease(t,.183,.309)*(1-ease(t,.667,.772));
       const vanish=phase(t,.637,.929);
       const squash=ease(t,.528,.582)*(1-ease(t,.604,.662));
       const airborne=arc(phase(t,.372,.644))*Math.max(.126,(height-.824)*.78+.126);
-      actor.position.set((-1-.103*wind+.243*bash)*(1-march),airborne+.022*cover+.117*Math.abs(Math.sin(feet*Math.PI)),0);
-      actor.rotation.set(-.091*wind,.43-.327*cover+.137*bash,.094*wind-.081*bash+.056*recoil);
+      actor.position.set((-1.02-.071*wind+.102*bash)*(1-march),airborne+.022*cover+.117*Math.abs(Math.sin(feet*Math.PI)),0);
+      actor.rotation.set(-.072*wind,.41-.312*cover+.101*bash,.063*wind-.065*bash+.047*recoil);
       actor.userData.mood=t<.157?'brace':t<.53?'alert':t<.667?'shock':'happy';
       shield.position.copy(rest);
-      shield.position.x+=.12*cover;
-      shield.position.y+=.239*cover;
-      shield.position.z+=.141*cover;
-      shield.rotation.set(orientation.x+.29*cover,orientation.y+.56*cover,orientation.z-.234*cover+.102*recoil);
-      hand.position.set(mix(actor.position.x+.347,-.522,bash),
-        mix(.348+wind*.326+airborne,height-.099,bash)+.101*recoil-.538*height*squash,.157-.079*bash);
-      hand.rotation.z=.813*wind-.821*swing-.419*show+.269*recoil+.76*ease(t,.585,.733);
-      hand.scale.setScalar(show);
-      arm(actor.position.x,actor.position.y+.351,hand,show);
+      // The pawn itself isn't mirrored, so move the shield clear of its fist
+      // in local coordinates when we film from the other side.
+      const side=stage.scale.x;
+      const swap=side<0?ease(t,.027,.154)*(1-ease(t,.753,.939)):0;
+      shield.position.x=mix(rest.x,-rest.x,swap)+side*(.097*cover-.046*show);
+      shield.position.y+=.151*cover;
+      shield.position.z+=.118*cover+.07*show;
+      shield.rotation.set(orientation.x+.21*cover,orientation.y*(1-2*swap)+side*.56*cover,
+        orientation.z*(1-2*swap)+side*(-.174*cover+.102*recoil));
+      const lift=ease(t,.205,.367)*(1-ease(t,.626,.747));
+      const raise=actor.position.y+.301+.302*lift;
+      hand.position.set(mix(actor.position.x+.37+.064*lift-.089*wind,-.502,bash),
+        mix(raise,height-.092,bash)-.196*squash+.063*recoil,.182-.108*bash);
+      hand.rotation.set(-.051*wind,.049,.786*wind-.923*swing-.404+.781*ease(t,.557,.717));
+      reach(actor,show);
       glint.scale.setScalar(.061*pulse(t,.278,.44));
       target.userData.mood=t<.176?'idle':t<.469?'awe':t<.64?'brace':'shock';
       target.scale.y*=1-.646*squash;
@@ -66,8 +72,8 @@ function shieldBash({stage,actor,target,white}:Cast):Performance{
 }
 
 function royalSlap({stage,actor,target,white,face}:Cast):Performance{
-  const {wrist,fold}=glove(stage,white);
-  const arm=sleeve(stage,white,true);
+  const {hand:wrist,silk,reach}=makeArm(stage,white,true);
+  const fold=royalGlove(wrist,silk);
   const impact=burst(stage,0xffbb4e,18);
   const dizziness=pivot(stage);
   const bright=paint(0xffd25c);
@@ -79,27 +85,29 @@ function royalSlap({stage,actor,target,white,face}:Cast):Performance{
   const crownY=pieceHeight[target.userData.type as PieceSymbol]*target.scale.y+.091;
   return {duration:2810,sample:.348,cues:[[.107,'draw'],[.297,'check'],[.438,'swing'],[.504,'slap'],[.607,'chime'],[.728,'fall'],[.99,'step']],
     pose(t){
-      const lift=ease(t,.03,.184),back=pulse(t,.21,.485),flick=ease(t,.441,.529);
+      const lift=ease(t,.03,.184),back=pulse(t,.202,.481),flick=ease(t,.441,.52);
       const open=lift*(1-ease(t,.728,.828)),spin=phase(t,.504,.769);
       const after=phase(t,.756,.905),stroll=ease(t,.804,1);
-      const arcAngle=mix(-.83,1.24,flick);
-      const motion=pulse(t,.351,.641);
+      const motion=ease(t,.396,.506)*(1-ease(t,.534,.692));
       const snap=pulse(t,.5,.572);
       actor.position.set((-1.026-.058*back+.168*motion)*(1-stroll),.127*arc(stroll),0);
       actor.rotation.set(-.09*pulse(t,0,.3),.31+.405*motion-.18*back,.072*back-.126*motion);
-      actor.userData.mood=t<.519?'alert':t<.722?'wink':'happy';
-      const retreat=ease(t,.541,.731);
-      wrist.scale.setScalar(open*(.84+.13*motion));
-      wrist.position.set(mix(-.621+.066*lift+.221*motion+.126*Math.sin(arcAngle),-.61,retreat),
-        mix(.227+.252*lift+.241*back,face-.156,motion),.252+motion*(.222*Math.cos(arcAngle)-.288));
-      wrist.rotation.set(.14+.188*motion,-.15+.976*motion-.39*retreat,.103+.24*back-.831*flick+.97*retreat);
-      fold(.73*(1-lift)+.24*back+.32*retreat);
-      arm(actor.position.x,actor.position.y+.468,wrist,open);
+      actor.userData.mood=t<.539?'alert':t<.606?'wink':'happy';
+      const retreat=ease(t,.528,.707);
+      const pass=pulse(t,.502,.626);
+      const reachOut=ease(t,.439,.522)*(1-retreat);
+      const suspended=.394+.091*lift+.185*back-.138*retreat;
+      wrist.position.set(mix(actor.position.x+.437+.063*lift-.013*back-.09*retreat,-.161,reachOut)-.056*pass,
+        mix(suspended,face-.122,motion)-.038*pass,.221+.138*back+.087*Math.sin(flick*Math.PI)-.068*motion+.101*pass);
+      wrist.rotation.set(.063+.042*pass,-.18+1.66*flick-1.25*retreat,
+        -.121+.256*back-.244*flick-.262*pass-.223*retreat,'ZXY');
+      fold(.72*(1-lift)+.131*back+.146*pass+.396*retreat);
+      reach(actor,open);
       target.userData.mood=t<.168?'idle':t<.489?'awe':t<.547?'brace':'shock';
       target.rotation.x=-.146*pulse(t,.124,.508);
       target.rotation.z=-.233*snap+.123*Math.sin(28*spin)*Math.sin(Math.PI*spin);
       target.rotation.y=-.431+tau*3*spin*(2-spin)+tau*after;
-      target.position.set(.182*ease(t,.509,.592)+.876*after,.249*arc(spin)+.19*arc(after),0);
+      target.position.set(.265*ease(t,.494,.553)+.805*after,.249*arc(spin)+.19*arc(after),0);
       target.scale.multiplyScalar(1-ease(after,0,1));
       target.visible=after<1;
       dizziness.position.copy(target.position);
@@ -136,7 +144,7 @@ function whistleChase({stage,actor,target,white}:Cast):Performance{
       const height=chase(walkIn,x,0,pace,.263,1.39);
       actor.position.set(x,height+.021*blow,0);
       actor.rotation.set(-.084*ready+.185*blow,.449+.155*blow+.277*walk,-.062*Math.sin(pace*Math.PI));
-      actor.userData.mood=t<.199?'alert':t<.414?'brace':t<.779?'alert':'wink';
+      actor.userData.mood=t<.199?'alert':t<.414?'brace':t<.779?'alert':t<.848?'wink':'happy';
       lanyard.position.set(0,.42+.153*ready,.165+.072*ready);
       lanyard.rotation.z=.087*Math.sin(pace*Math.PI);
       prop.rotation.x=.48-.997*ready;
