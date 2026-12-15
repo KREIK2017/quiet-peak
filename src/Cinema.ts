@@ -5,7 +5,7 @@ import type { GameAudio } from './audio/GameAudio';
 import type { ChessScene } from './scene/ChessScene';
 import { titles } from './scene/Acts';
 
-const shows={...titles,court:t('Court • King behind bars'),throne:t('Throne • Air taxi'),emotions:t('Expressions • Six moods'),move:t('Pawn • First step'),jump:t('Knight • The leap')};
+const shows={...titles,court:t('Court • King behind bars'),throne:t('Throne • Air taxi'),emotions:t('Expressions • Seven moods'),move:t('Pawn • First step'),jump:t('Knight • The leap')};
 type Show=keyof typeof shows;
 function capture(canvas:HTMLCanvasElement,audio:GameAudio){
   const stream=canvas.captureStream(30);
@@ -59,6 +59,8 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
   shell.append(panel);
   const get=<T extends HTMLElement>(id:string)=>panel.querySelector<T>('#'+id)!;
   const show=get<HTMLSelectElement>('show'),cast=get<HTMLSelectElement>('cast'),role=get<HTMLSelectElement>('role');
+  const king=new Option(t('King'),'k');
+  role.add(king);
   const watch=get<HTMLButtonElement>('watch'),record=get<HTMLButtonElement>('record');
   const note=panel.querySelector<HTMLElement>('.film-note')!,link=get<HTMLAnchorElement>('download');
   const supported=typeof MediaRecorder!=='undefined'&&typeof scene.canvas.captureStream==='function';
@@ -66,6 +68,8 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
   let active=false;
   const selection=()=>[show.value as Show,cast.value as Color,role.value as PieceSymbol] as const;
   function refresh(){
+    king.hidden=king.disabled=show.value!=='emotions';
+    if(king.hidden && role.value==='k')role.value='q';
     const fixed=['pistol','court','throne'].includes(show.value);
     const noVictim=!(show.value in titles)&&show.value!=='emotions';
     role.parentElement!.firstChild!.textContent=show.value==='emotions'?t('Character'):t('Captured piece');

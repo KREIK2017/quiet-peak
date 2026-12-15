@@ -65,13 +65,14 @@ export function play(m:Match,game:Chess,color:Color,
   catch{return false;}
   m.clock[turn]=remaining(m,turn,now);
   if(m.offered!==color)m.offered=undefined;
-  m.moves.push({uci:move.lan,exit:move.captured?chooseExit(color==='w'):undefined});
+  const exit=move.captured?chooseExit(move.piece,m.moves.flatMap(m=>m.exit?[m.exit]:[])):undefined;
+  m.moves.push({uci:move.lan,exit});
   if(game.isGameOver()){
     m.start=null;m.offered=undefined;
     m.end=game.isCheckmate()?{winner:color,reason:'Мат'}:{winner:null,reason:'Нічия за правилами шахів'};
   }else if(m.minutes){
     // Leave time to watch the shared animation before charging the next player.
-    m.start=now+(move.captured?9000:600);
+    m.start=now+(move.captured?9000:move.piece==='n'?1200:600);
   }
   return true;
 }

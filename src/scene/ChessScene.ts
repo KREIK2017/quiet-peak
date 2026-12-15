@@ -8,7 +8,9 @@ import type { GameAudio,Cue } from '../audio/GameAudio';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Chess,type Color,type PieceSymbol,type Square } from 'chess.js';
 import {figure,facing,expression,type Mood} from './Figures';
-import {buildAct,chooseExit,specials,type Exit,type Special} from './Acts';
+import {buildAct,chooseExit,isSignature,signatures,specials,type Exit,type Special,type Signature} from './Acts';
+import {directDuel} from './Director';
+import {mountKnight,shortTurn} from './Gallop';
 import {release,carved,cord,surface} from './Carving';
 import { FILES, isLightSquare, squareToWorld, worldToSquare } from '../game/coordinates';
 
@@ -36,6 +38,8 @@ export class ChessScene {
   cinema=false;
   frameWriter?:{time:number,frame:(canvas:HTMLCanvasElement)=>Promise<void>};
   private still?:THREE.Group;
+  private stillDuel?:()=>void;
+  private recent:Exit[]=[];
   get canvas(){return this.renderer.domElement;}
   snapshot(){
     const image=document.createElement('canvas');
@@ -151,6 +155,8 @@ export class ChessScene {
   }
 
   sync(game: Chess): void {
+    this.stillDuel?.();this.stillDuel=undefined;
+    if(!this.cinema && game.moveNumber()===1 && game.turn()==='w')this.recent=[];
     if(this.still){release(this.still);this.still=undefined}
     this.effects.clear();
     for(const piece of this.pieces.values()){
@@ -175,7 +181,7 @@ export class ChessScene {
         if(inCheck && piece.type==='k' && piece.color===game.turn())this.checked=square;
         const { x, z } = squareToWorld(square);
         model.position.set(x, 0.11, z);
-        model.rotation.set(0,facing(x,z),0);
+        model.rotation.set(0,facing(x,z),0,'XYZ');
         model.userData.square = square; model.userData.type = piece.type;
         model.traverse((child) => { child.userData.pieceRoot = model; });
         this.pieces.set(square, model); this.root.add(model);
@@ -193,7 +199,7 @@ export class ChessScene {
         this.legal.has(sq)?'shock':this.lastMove?.[1]===sq&&now<this.celebration?'happy':
         now-this.idle>15000&&p.userData.type==='p'?'sleep':'idle');
       this.actors.get(p)?.(time,mood);
-      if(!this.filming&&!this.advance&&!this.still){
+      if(!this.filming&&!this.advance&&!this.still&&!this.stillDuel&&!this.frameWriter){
         p.rotation.z=mood==='check'?.055*Math.sin(time*34):mood==='sleep'?.105*Math.sin(time*2):0;
         p.position.y=.11+(mood==='happy'&&time?.106*Math.abs(Math.sin((this.celebration-now)*.009)):0);
       }
@@ -202,12 +208,21 @@ export class ChessScene {
 
   preview(kind:Exit|'court'|'throne'|'move'|'jump'|'emotions',color:Color,piece:PieceSymbol,play=true){
     const demo=new Chess();
+    const jumpEnd:Square=color==='w'?'f6':'f2';
+    const hero=(Object.keys(signatures) as PieceSymbol[]).find(key=>signatures[key]===kind);
+    const from:Square=kind==='gallop'?(color==='w'?'d3':'d7'):
+      kind==='shield'||kind==='whistle'?(color==='w'?'d4':'d6'):'e4';
     if(kind!=='court'&&kind!=='throne'){
       demo.clear();
-      demo.put({type:kind==='jump'?'n':kind==='move'?'p':kind==='emotions'?piece:'r',color},'e4');
+      demo.put({type:hero??(kind==='jump'?'n':kind==='move'?'p':kind==='emotions'?piece:'r'),color},from);
       if(kind!=='jump'&&kind!=='move'&&kind!=='emotions') demo.put({type:piece,color:color==='w'?'b':'w'},'e5');
     }
     this.sync(demo);this.setHighlights(null,[],null);
+    if(kind==='jump'){
+      const {x,z}=squareToWorld(jumpEnd);
+      this.trackKnight(.5,.5,x,z,0,0);
+      if(!play)return Promise.resolve();
+    }
     const aspect=Math.min(1,this.camera.aspect);
     const front=this.direction();
     for(const model of this.pieces.values()){
@@ -219,6 +234,17 @@ export class ChessScene {
       if(kind==='court'||kind==='throne')return Promise.resolve();
       const victim=this.pieces.get('e5');
       const dir=this.direction();
+      if(victim && isSignature(kind)){
+        const duel=directDuel(kind,color==='w',this.pieces.get(from)!,victim,this.pieces.values(),this.effects,this.camera,true);
+        this.stillDuel=duel.finish;
+        const {center}=duel.pose(duel.act.sample);
+        this.controls.minDistance=1.1;
+        this.controls.minPolarAngle=.22;
+        this.controls.maxPolarAngle=1.68;
+        this.controls.target.copy(center);
+        this.controls.update();
+        return Promise.resolve();
+      }
       if(victim && specials.includes(kind as Special)){
         const stage=this.still=new THREE.Group();
         stage.position.copy(victim.position);
@@ -236,18 +262,20 @@ export class ChessScene {
     }
     if(kind==='emotions'){
       const actor=this.pieces.get('e4')!;
-      const moods:Mood[]=['idle','alert','shock','check','happy','sleep'];
-      return this.tween(5400,t=>{
-        const beat=t*6;
-        const mood=moods[Math.min(5,Math.floor(beat))];
+      const moods:Mood[]=['idle','alert','shock','check','happy','sleep','awe'];
+      return this.tween(6300,t=>{
+        const beat=t*moods.length;
+        const mood=moods[Math.min(moods.length-1,Math.floor(beat))];
         actor.userData.mood=mood;
+        actor.rotation.order='YXZ';
+        actor.rotation.x=-.19*THREE.MathUtils.smoothstep(beat,5.91,6.32);
         actor.rotation.z=mood==='check'?.09*Math.sin(t*152):mood==='sleep'?.16*Math.sin(t*13):0;
         actor.position.y=.11+(mood==='happy'?.21*Math.abs(Math.sin(beat*Math.PI*2)):0);
-      },[[.19,'step'],[.34,'pop'],[.5,'check'],[.68,'chime'],[.87,'sigh']]);
+      },[[.15,'step'],[.29,'pop'],[.43,'check'],[.58,'chime'],[.72,'sigh'],[.855,'choir']]);
     }
     if(kind==='court'||kind==='throne')return this.playVictory(kind==='court'?'w':'b');
-    if(kind==='jump'||kind==='move')return this.animateMove('e4',kind==='jump'?'f6':color==='w'?'e5':'e3').then(()=>this.audio.play('move'));
-    return this.animateCapture('e4','e5',color,false,kind);
+    if(kind==='jump'||kind==='move')return this.animateMove('e4',kind==='jump'?jumpEnd:color==='w'?'e5':'e3').then(()=>this.audio.play('move'));
+    return this.animateCapture(from,'e5',color,false,kind);
   }
 
   private createAbsurdWeapon(color: Color): THREE.Group {
@@ -304,7 +332,7 @@ export class ChessScene {
     return dir.normalize().setY(.94).normalize();
   }
 
-  private async film<T>(action:()=>Promise<T>) {
+  private async film<T>(action:()=>Promise<T>,restore?:(progress:number)=>void,focus?:THREE.Vector3) {
     const position = this.camera.position.clone(), target = this.controls.target.clone();
     const rotation = this.camera.quaternion.clone();
     this.controls.enabled = false;
@@ -316,11 +344,23 @@ export class ChessScene {
     };
     try {
       const result = await action();
+      if(focus && this.cinema){
+        // Keep the hero in the final shot for replay, screenshots and export.
+        position.copy(this.camera.position);
+        rotation.copy(this.camera.quaternion);
+        target.copy(focus);
+        return result;
+      }
       const end = this.camera.position.clone(), orientation = this.camera.quaternion.clone();
+      const zoom=focus && this.dolly(focus,target,position);
       await this.tween(740,t=>{
         const u = t*t*(3-2*t);
-        this.camera.position.lerpVectors(end,position,u);
-        this.camera.quaternion.slerpQuaternions(orientation,rotation,u);
+        if(zoom)zoom(u);
+        else{
+          this.camera.position.lerpVectors(end,position,u);
+          this.camera.quaternion.slerpQuaternions(orientation,rotation,u);
+        }
+        restore?.(u);
       });
       return result;
     } finally {
@@ -332,6 +372,20 @@ export class ChessScene {
   private view(center:THREE.Vector3, offset:THREE.Vector3) {
     this.camera.position.copy(center).add(offset);
     this.camera.lookAt(center);
+  }
+
+  // Orbit the point of interest throughout a zoom. A straight camera chord
+  // can cut through other pieces and lose the action halfway into a shot.
+  private dolly(from:THREE.Vector3,to:THREE.Vector3,end:THREE.Vector3){
+    const offset=new THREE.Vector3(),aim=new THREE.Vector3();
+    const a=new THREE.Spherical().setFromVector3(offset.subVectors(this.camera.position,from));
+    const b=new THREE.Spherical().setFromVector3(offset.subVectors(end,to));
+    return (u:number)=>{
+      aim.lerpVectors(from,to,u);
+      offset.setFromSphericalCoords(a.radius*Math.pow(b.radius/a.radius,u),
+        THREE.MathUtils.lerp(a.phi,b.phi,u),shortTurn(a.theta,b.theta,u));
+      this.view(aim,offset);
+    };
   }
 
   private async approach(center:THREE.Vector3, offset:THREE.Vector3, duration:number,pose?:(u:number)=>void) {
@@ -347,18 +401,54 @@ export class ChessScene {
     });
   }
 
+  private trackKnight(x:number,z:number,toX:number,toZ:number,travel:number,flight:number){
+    const along=new THREE.Vector3(toX-x,0,toZ-z).normalize();
+    const front=new THREE.Vector3(-along.z,0,along.x);
+    const aim=.22+.58*travel;
+    this.controls.minDistance=2;
+    this.controls.maxPolarAngle=1.62;
+    this.controls.target.set(THREE.MathUtils.lerp(x,toX,aim),.843+.89*flight,THREE.MathUtils.lerp(z,toZ,aim));
+    const span=Math.max(2.377+1.123*flight,3.8/this.camera.aspect);
+    const offset=front.addScaledVector(along,.26-.23*travel).setY(.228+.104*travel).setLength(span/.701);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+  }
+
   async animateMove(from: Square, to: Square): Promise<void> {
     const piece=this.pieces.get(from);if(!piece||(this.reduced.matches&&!this.cinema))return;
-    const start = piece.position.clone(); const endPos = squareToWorld(to); const duration = piece.userData.type === 'n' ? 520 : 330;
+    const start = piece.position.clone(); const endPos = squareToWorld(to);
+    if(piece.userData.type==='n' && !this.filming){
+      const rig=mountKnight(piece,piece.userData.key[0]==='w');
+      const yaw=piece.rotation.y;
+      const run=Math.atan2(endPos.x-start.x,endPos.z-start.z);
+      const rest=facing(endPos.x,endPos.z);
+      const ease=THREE.MathUtils.smoothstep;
+      try{
+        await this.tween(this.cinema?1640:1120,t=>{
+          const travel=ease(t,.071,.902);
+          const leap=THREE.MathUtils.clamp((t-.206)/.522,0,1);
+          const flight=4*leap*(1-leap);
+          if(this.cinema)this.trackKnight(start.x,start.z,endPos.x,endPos.z,travel,flight);
+          const open=ease(t,0,.165)*(1-ease(t,.784,1));
+          const lift=rig.pose(open,3.8*t,flight);
+          const heading=shortTurn(shortTurn(yaw,run,ease(t,0,.185)),rest,ease(t,.765,1));
+          const pitch=-.253*Math.sin(leap*2*Math.PI)+.106*Math.sin(travel*4*Math.PI)*(1-flight);
+          piece.rotation.set(pitch,heading,0,'YXZ');
+          piece.position.set(THREE.MathUtils.lerp(start.x,endPos.x,travel),.11+lift+1.54*flight,
+            THREE.MathUtils.lerp(start.z,endPos.z,travel));
+        },[[.06,'hoof'],[.174,'hoof'],[.246,'swing'],[.729,'hoof'],[.854,'hoof']]);
+      }finally{rig.dispose()}
+      return;
+    }
     const yaw=piece.rotation.y;
     const delta=facing(endPos.x,endPos.z)-yaw;
     const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
-    await this.tween(duration,t=>{
+    await this.tween(330,t=>{
         const smooth = t*t*(3-2*t);
         piece.rotation.y=yaw+turn*smooth;
         piece.position.x = THREE.MathUtils.lerp(start.x, endPos.x, smooth);
         piece.position.z = THREE.MathUtils.lerp(start.z, endPos.z, smooth);
-        piece.position.y = 0.11 + Math.sin(Math.PI * t) * (piece.userData.type === 'n' ? .85 : .3);
+        piece.position.y = 0.11 + Math.sin(Math.PI * t) * .3;
     });
   }
 
@@ -366,8 +456,13 @@ export class ChessScene {
     const captureSquare = enPassant ? `${to[0]}${from[1]}` as Square : to;
     const victim = this.pieces.get(captureSquare), attacker = this.pieces.get(from);
     if(!victim||!attacker||(this.reduced.matches&&!this.cinema))return null;
-    const kind=forced??chooseExit(capturer==='w');
+    const kind=forced??chooseExit(attacker.userData.type,this.recent);
+    if(!this.cinema)this.recent=[...this.recent.slice(-2),kind];
     victim.userData.mood='idle';attacker.userData.mood='alert';
+    if(isSignature(kind)){
+      await this.signature(kind,attacker,victim,capturer,to,enPassant);
+      return kind;
+    }
     return this.film(async()=>{
       const origin = attacker.position.clone(), focus = victim.position.clone().setY(.85);
       if(capturer==='w' && origin.distanceTo(victim.position)>1.05){
@@ -417,6 +512,59 @@ export class ChessScene {
       await this.animateMove(from,to);
       return kind;
     });
+  }
+
+  private async signature(kind:Signature,actor:THREE.Group,target:THREE.Group,color:Color,to:Square,enPassant:boolean){
+    const director=directDuel(kind,color==='w',actor,target,this.pieces.values(),this.effects,this.camera,this.cinema);
+    const {act,start}=director;
+    const focus=new THREE.Vector3();
+    const end=squareToWorld(to);
+    let yaw=0;
+    try{
+      await this.film(async()=>{
+        if(this.cinema){
+          director.enter(1);
+          director.pose(0);
+          const offset=start.arm.clone();
+          await this.tween(294,t=>{
+            this.view(start.center,offset.copy(start.arm).multiplyScalar(1+.071*(1-t)*(1-t)));
+          });
+        }else{
+          const zoom=this.dolly(this.controls.target,start.center,start.center.clone().add(start.arm));
+          await this.tween(720,t=>{
+            const u=t*t*(3-2*t);
+            director.enter(t);
+            zoom(u);
+          });
+        }
+        await this.tween(act.duration,director.pose,act.cues);
+        const last=director.pose(1);
+        focus.copy(last.center);
+        if(this.cinema){
+          const offset=last.arm.clone(),from=focus.clone();
+          const close=new THREE.Vector3(end.x,kind==='shield'?.56:.752,end.z);
+          const turn=actor.rotation.y,face=turn<0?-.13:.13;
+          await this.tween(558,t=>{
+            const u=t*t*(3-2*t);
+            focus.lerpVectors(from,close,u);
+            actor.rotation.y=shortTurn(turn,kind==='gallop'?face*4:face,u);
+            this.view(focus,offset.copy(last.arm).multiplyScalar(1-.15*u));
+          });
+          return;
+        }
+        director.detach();
+        yaw=director.heading();
+        const startPos=actor.position.clone();
+        if(enPassant)await this.tween(374,t=>{
+          const u=t*t*(3-2*t);
+          actor.position.set(THREE.MathUtils.lerp(startPos.x,end.x,u),.11+Math.sin(Math.PI*t)*.192,
+            THREE.MathUtils.lerp(startPos.z,end.z,u));
+        });
+      },progress=>{
+        director.returnView(progress);
+        actor.rotation.set(0,shortTurn(yaw,facing(end.x,end.z),THREE.MathUtils.smoothstep(progress,.12,.95)),0,'XYZ');
+      },focus);
+    }finally{director.finish()}
   }
 
   private async special(kind:Special,victim:THREE.Group,dir:THREE.Vector3,attacker:THREE.Group){
@@ -727,6 +875,8 @@ export class ChessScene {
   }
 
   resetCamera(): void {
+    this.controls.minPolarAngle=.35;
+    this.controls.maxPolarAngle=1.28;
     this.controls.minDistance=9;
     const side = this.playerColor === 'w' ? 1 : -1;
     this.controls.target.set(0,.25,0);

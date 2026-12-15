@@ -1,16 +1,19 @@
 import {describe,expect,it} from 'vitest';
 import {Group,Vector3} from 'three';
-import {buildAct,chooseExit,specials} from '../src/scene/Acts';
+import {buildAct,chooseExit,specials,signatures} from '../src/scene/Acts';
+import type {PieceSymbol} from 'chess.js';
 import {figure,facing,expression} from '../src/scene/Figures';
 import {release} from '../src/scene/Carving';
 
 describe('Епізоди кінотеатру',()=>{
-  it.each([true,false])('обидва кольори отримують епізоди, білі=%s',white=>{
+  it.each(Object.keys(signatures) as PieceSymbol[])('signature and rare captures for %s',type=>{
     const rolls=Array.from({length:100},(_,i)=>(i+.5)/100);
-    const outcomes=rolls.map(r=>chooseExit(white,r));
-    expect(outcomes.filter(k=>k==='pterodactyl')).toHaveLength(50);
-    expect(outcomes.filter(k=>k==='police'||k==='trapdoor')).toHaveLength(25);
-    for(const kind of specials)expect(outcomes.filter(k=>k===kind)).toHaveLength(5);
+    const outcomes=rolls.map(r=>chooseExit(type,[],r));
+    expect(outcomes.filter(k=>k===signatures[type])).toHaveLength(76);
+    for(const kind of [...specials,'police','trapdoor','pterodactyl'])expect(outcomes.filter(k=>k===kind)).toHaveLength(3);
+    for(const r of rolls){
+      expect(['pterodactyl','balloon',signatures[type]]).not.toContain(chooseExit(type,['pterodactyl','balloon',signatures[type]],r));
+    }
   });
   it('на кожній клітинці напрямок фігури вказує на центр дошки',()=>{
     for(let x=-3.5;x<=3.5;x++)for(let z=-3.5;z<=3.5;z++){

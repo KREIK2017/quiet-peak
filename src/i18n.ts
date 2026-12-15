@@ -15,6 +15,14 @@ function readLanguage():Language{
 export const language=typeof location==='undefined'?'en':readLanguage();
 
 const messages={
+  "King":{"uk":"Король","ru":"Король"},
+  "Pawn • Shield and club":{"uk":"Пішак • Щит і дубинка","ru":"Пешка • Щит и дубинка"},
+  "Bishop • On the whistle":{"uk":"Слон • За свистком","ru":"Слон • По свистку"},
+  "Rook • Bull rush":{"uk":"Тура • На таран","ru":"Ладья • На таран"},
+  "Knight • Full gallop":{"uk":"Кінь • Повним галопом","ru":"Конь • Во весь опор"},
+  "King • Royal slap":{"uk":"Король • Королівський ляпас","ru":"Король • Королевская пощёчина"},
+  "Queen • Divine judgement":{"uk":"Ферзь • Небесна кара","ru":"Ферзь • Небесная кара"},
+  "Expressions • Seven moods":{"uk":"Емоції • Сім настроїв","ru":"Эмоции • Семь настроений"},
   "Missing application root": {"uk":"Відсутній кореневий елемент застосунку","ru":"Нет корневого элемента приложения"},
   "Game panel": {"uk":"Панель партії","ru":"Панель партии"},
   "Save screenshot as PNG": {"uk":"Зберегти знімок PNG","ru":"Сохранить снимок PNG"},
