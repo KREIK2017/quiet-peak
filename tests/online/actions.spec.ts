@@ -25,8 +25,8 @@ test('годинник, повторний вхід, нічия, реванш т
     await friend.locator('#rematch').click();
     await expect(page.locator('#engine-level')).toHaveText('Ви граєте чорними');
     await expect(friend.locator('#turn-status')).toHaveText('Ваш хід');
-    page.once('dialog',dialog=>dialog.accept());
     await page.locator('#resign').click();
+    await page.locator('#resign-dialog button[value=resign]').click();
     await expect(friend.locator('#result-title')).toHaveText('Перемога');
     await expect(page.locator('#result-title')).toHaveText('Поразка');
   }finally{await friend.close();}

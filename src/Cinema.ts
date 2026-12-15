@@ -1,3 +1,4 @@
+import {glyph,volumeIcon} from './icons';
 import type { Color,PieceSymbol } from 'chess.js';
 import type { GameAudio } from './audio/GameAudio';
 import type { ChessScene } from './scene/ChessScene';
@@ -36,19 +37,20 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
   const panel=document.createElement('aside');
   panel.className='panel cinema hidden';
   panel.innerHTML=`
-    <header><h2>Кінотеатр</h2></header>
+    <header class="panel-heading"><h2>${glyph('film')}Кінотеатр</h2><button class="tool" aria-label="Звук" title="Звук" id="film-audio"></button></header>
     <div class="reel">
       <label>Епізод<select id="show">${Object.entries(shows).map(([v,title])=>`<option value="${v}">${title}</option>`).join('')}</select></label>
-      <label>Ходять<select id="cast"><option value="w">Білі</option><option value="b">Чорні</option></select></label>
+      <label>Колір<select id="cast"><option value="w">Білі</option><option value="b">Чорні</option></select></label>
       <label>Кого забирають<select id="role"><option value="q">Ферзь</option><option value="n">Кінь</option><option value="p">Пішак</option><option value="r">Тура</option><option value="b">Слон</option></select></label>
     </div>
     <div class="film-actions">
-      <button class="primary" id="watch">▶ Переглянути</button>
-      <button id="record">● Записати</button>
-      <button id="film-audio"></button><button id="leave">До меню</button>
+      <button class="primary" id="watch">${glyph('play')}Переглянути</button>
+      <button id="record">${glyph('record')}Записати</button>
+
     </div>
     <div class="film-note" role="status"></div>
-    <a hidden id="download">Зберегти відео</a>`;
+    <a hidden id="download">Зберегти відео</a>
+    <button id="leave">${glyph('back')}До меню</button>`;
   shell.append(panel);
   const get=<T extends HTMLElement>(id:string)=>panel.querySelector<T>('#'+id)!;
   const show=get<HTMLSelectElement>('show'),cast=get<HTMLSelectElement>('cast'),role=get<HTMLSelectElement>('role');
@@ -66,12 +68,13 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
     cast.disabled=fixed||active;role.disabled=noVictim||active;
     role.parentElement!.hidden=noVictim;
     cast.parentElement!.hidden=fixed;
-    sound.textContent=audio.enabled?'Звук увімк.':'Звук вимк.';
+    sound.innerHTML=volumeIcon(audio.enabled);
+    sound.setAttribute('aria-pressed',String(audio.enabled));
     record.disabled=!supported||active;
     if(!supported)note.textContent='У цьому браузері доступний лише перегляд.';
   }
   function prepare(){
-    refresh();watch.textContent='▶ Переглянути';
+    refresh();watch.innerHTML=glyph('play')+'Переглянути';
     scene.setPlayerColor(cast.value as Color);
     void scene.preview(...selection(),false);
   }
@@ -83,22 +86,22 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
     let finish:ReturnType<typeof capture>|undefined;
     try{
       audio.unlock();
-      note.textContent=save?'● Триває запис…':'Триває показ…';
+      note.textContent=save?'Триває запис…':'Триває показ…';
       panel.classList.toggle('recording',save);
       let rendered:Blob|undefined;
       if(save){
         const {exportFilm}=await import('./Export');
         rendered=await exportFilm(scene,audio,()=>scene.preview(...selection()),n=>{
-          note.textContent='● Створюємо MP4 · '+n+' кадрів';
+          note.textContent='Створюємо MP4 · '+n+' кадрів';
         }).catch(e=>{console.warn('Покадровий експорт недоступний',e);return undefined});
         if(rendered)finish=async()=>rendered;
         else{
-          note.textContent='● Запис у реальному часі…';
+          note.textContent='Запис у реальному часі…';
           finish=capture(scene.canvas,audio);
         }
       }
       if(!rendered)await scene.preview(...selection());
-      watch.textContent='↻ Повторити';
+      watch.innerHTML=glyph('repeat')+'Повторити';
       note.textContent='Показ завершено.';
       if(save)await new Promise(r=>setTimeout(r,370));
     }catch{note.textContent=save?'Не вдалося записати відео. Спробуйте Chromium.':'Не вдалося показати сцену.'}
@@ -109,7 +112,7 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
           if(link.href)URL.revokeObjectURL(link.href);
           const ext=blob.type.includes('mp4')?'mp4':'webm';
           link.href=URL.createObjectURL(blob);
-          link.download='quiet-peak-'+show.value+'-'+Date.now()+'.'+ext;
+          link.download='funny-chess-'+show.value+'-'+Date.now()+'.'+ext;
           link.textContent='Завантажити '+ext.toUpperCase()+' · '+(blob.size/1048576).toFixed(1)+' МБ';
           link.hidden=false;
           note.textContent='Запис готовий. '+shows[show.value as Show];
