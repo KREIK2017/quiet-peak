@@ -1,5 +1,11 @@
 # Funny Chess у Telegram
 
+## Welcome message
+
+In Cloudflare, open Workers & Pages → funny-chess → Settings → Runtime variables and secrets → Production → Add variable. Select Secret and use the key `TELEGRAM_BOT_TOKEN`. Paste the bot token from @BotFather directly into the value field. Keep the existing `TELEGRAM_WEBHOOK_SECRET` unchanged. The two values serve different purposes. Never put the bot token in Git or a VITE variable.
+
+The Worker attempts one private welcome message when it creates a new account. The message uses the game language. Browser sign-in asks for messaging permission when the secret is configured. Delivery requires Telegram to allow the bot to message that user. Missing permission, a missing token or a delivery failure leaves the game profile usable. Existing players do not receive a welcome on subsequent logins.
+
 ## Реєстрація та вхід
 
 1. Відкрий [Mini App BotFather](https://t.me/botfather?startapp) → Funny Chess → Login Widget → OpenID Connect. У Redirect URIs додай `https://funny-chess.pp.ua/` зі слешем у кінці. У Trusted Origins вкажи `https://funny-chess.pp.ua` без слеша. Залиш алгоритм RS256. Native Login залиш порожнім.

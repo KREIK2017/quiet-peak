@@ -31,6 +31,10 @@ it('перевіряє вебвхід, прив’язку до бота і бр
     .setProtectedHeader({alg:'RS256'}).setIssuedAt().setExpirationTime('5m').setSubject('oidc-id')
     .setIssuer('https://oauth.telegram.org').setAudience(bot).sign(privateKey);
   const resolve=async()=>publicKey;
+  const withPhoto=await new SignJWT({id:String(user.id),preferred_username:user.username,picture:'https://cdn4.telesco.pe/file/avatar.jpg',nonce:'test'})
+    .setProtectedHeader({alg:'RS256'}).setIssuedAt().setExpirationTime('5m').setSubject('oidc-id')
+    .setIssuer('https://oauth.telegram.org').setAudience(bot).sign(privateKey);
+  expect(await verifyLogin(withPhoto,bot,'test',resolve)).toEqual({id:user.id,profile:{name:'@ChessPlayer',avatar:'https://cdn4.telesco.pe/file/avatar.jpg'}});
   expect(await verifyLogin(token,bot,'test',resolve)).toEqual({id:user.id,profile:{name:'Олег',avatar:''}});
   await expect(verifyLogin(token,bot,'bad',resolve)).rejects.toThrow();
   await expect(verifyLogin(token,'123','test',resolve)).rejects.toThrow();

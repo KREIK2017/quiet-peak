@@ -196,6 +196,11 @@ const messages={
   "Language": {"uk":"Мова","ru":"Язык"},
   "Telegram is unavailable. You can play as a guest.": {"uk":"Telegram недоступний. Можна грати як гість.","ru":"Telegram недоступен. Можно играть как гость."},
   "Player": {"uk":"Гравець","ru":"Игрок"},
+  "Confirm sign-in in Telegram and return here.": {"uk":"Підтвердь вхід у Telegram і повернися сюди.","ru":"Подтверди вход в Telegram и вернись сюда."},
+  "Verifying your profile…": {"uk":"Перевіряємо профіль…","ru":"Проверяем профиль…"},
+  "Welcome to the Funny Chess team!": {"uk":"Вітаємо в команді Funny Chess!","ru":"Добро пожаловать в команду Funny Chess!"},
+  "Allow cookies to stay signed in.": {"uk":"Дозволь файли cookie, щоб залишатися в профілі.","ru":"Разреши файлы cookie, чтобы оставаться в профиле."},
+  "Sign-in timed out. Allow pop-ups and try again.": {"uk":"Час входу вичерпано. Дозволь спливні вікна й спробуй ще раз.","ru":"Время входа истекло. Разреши всплывающие окна и попробуй снова."},
 };
 type Message=keyof typeof messages;
 export function t(message:Message):string{

@@ -23,6 +23,9 @@ for(const mini of [true,false]){
     await page.getByRole('button',{name:'Sign in with Telegram'}).click();
     await expect(page.locator('#nick')).toHaveText(profile.name);
     await expect(page.locator('#portrait img')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('#nick')).toHaveText(profile.name);
+    await expect(page.locator('#portrait img')).toBeVisible();
     await page.getByRole('button',{name:'Sign out',exact:true}).click();
     await expect(page.locator('#nick')).toHaveText('Guest');
     await expect(page.locator('#new-game')).toBeVisible();

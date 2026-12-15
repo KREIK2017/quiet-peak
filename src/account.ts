@@ -2,7 +2,7 @@ import {t,language} from './i18n';
 import {inTelegram} from './telegram';
 
 type Profile={name:string;avatar:string};
-type Reply={profile?:Profile;nonce?:string;client_id?:number;resume?:boolean};
+type Reply={profile?:Profile;nonce?:string;client_id?:number;resume?:boolean;created?:boolean;welcome?:boolean};
 
 export function bindAccount(){
   const panel=document.getElementById('account')!;
@@ -11,10 +11,11 @@ export function bindAccount(){
   const portrait=document.getElementById('portrait')!;
   const note=document.getElementById('account-note')!;
   const mini=inTelegram;
+  const challenge=crypto.randomUUID();
   const initData=()=>window.Telegram?.WebApp?.initData;
   async function request(action:string,proof?:string):Promise<Reply>{
     const res=await fetch('/api/account',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action,mini,proof}),signal:AbortSignal.timeout(10000)});
+      body:JSON.stringify({action,mini,proof,language,challenge}),signal:AbortSignal.timeout(15000)});
     if(!res.ok)throw Error('Account unavailable');
     return res.json();
   }
@@ -43,15 +44,21 @@ export function bindAccount(){
 
   async function login(proof?:string){
     if(!proof){
+      button.disabled=false;
       note.textContent=mini?t('Reopen the game via @FunnyChessGameBot.'):t('Sign-in canceled.');
       return;
     }
     button.disabled=true;
+    note.textContent=t('Verifying your profile…');
     try{
-      const {profile}=await request('login',proof);
+      const {profile,created}=await request('login',proof);
       if(!profile)throw Error();
       showPlayer(profile);
+      if(created)note.textContent=t('Welcome to the Funny Chess team!');
+      const restored=await request('status',mini?proof:undefined).catch(()=>null);
+      if(restored && !restored.profile && nick.textContent===profile.name)note.textContent=t('Allow cookies to stay signed in.');
     }catch{
+      if(!mini)await setup().catch(()=>{});
       button.disabled=false;
       note.textContent=t('Sign-in failed. Reopen the game and try again.');
     }
@@ -85,8 +92,23 @@ export function bindAccount(){
     if(!client_id||!nonce)return;
     const ready=()=>{
       render();
-      button.onclick=()=>window.Telegram?.Login?.auth({client_id,nonce,scope:['profile'],lang:language},
-        result=>void login(result?.id_token));
+      button.onclick=()=>{
+        button.disabled=true;
+        note.textContent=t('Confirm sign-in in Telegram and return here.');
+        let pending=true;
+        const timer=setTimeout(()=>{
+          pending=false;
+          button.disabled=false;
+          note.textContent=t('Sign-in timed out. Allow pop-ups and try again.');
+        },120000);
+        window.Telegram?.Login?.auth({client_id,nonce,scope:result.welcome?['profile','write']:['profile'],lang:language},
+          response=>{
+            if(!pending)return;
+            pending=false;
+            clearTimeout(timer);
+            void login(response?.id_token);
+          });
+      };
     };
     if(window.Telegram?.Login)return ready();
     const sdk=document.createElement('script');

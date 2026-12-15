@@ -1,5 +1,24 @@
 const game='https://funny-chess.pp.ua/?tg=1';
 type Lang='en'|'uk'|'ru';
+const welcome={
+  en:'Welcome to the Funny Chess team! ♟ Your profile is ready. Keep an eye on your queen. 🎈',
+  uk:'Вітаємо в команді Funny Chess! ♟ Твій профіль готовий. І не спускай очей із ферзя. 🎈',
+  ru:'Добро пожаловать в команду Funny Chess! ♟ Твой профиль готов. Не спускай глаз с ферзя. 🎈'
+};
+
+export async function welcomePlayer(token:string,chat:number,language:unknown){
+  const lang=language==='uk'||language==='ru'?language:'en';
+  try{
+    const response=await fetch('https://api.telegram.org/bot'+token+'/sendMessage',{
+      method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',
+      signal:AbortSignal.timeout(6000),
+      body:JSON.stringify({chat_id:chat,text:welcome[lang],reply_markup:{inline_keyboard:[
+        [{text:messages[lang].playButton,web_app:{url:game+'&lang='+lang}}]
+      ]}})
+    });
+    if(!response.ok)console.warn('Welcome message rejected',response.status);
+  }catch{console.warn('Welcome message unavailable')}
+}
 type Preference=(chat:number,choice?:Lang)=>Promise<Lang|undefined>;
 const choices={English:'en','Українська':'uk','Русский':'ru'} as const;
 const messages={
