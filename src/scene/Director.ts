@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type {Signature} from '../game/episodes';
 import {release} from './Carving';
-import {buildDuel} from './Duels';
+import {buildDuel,hasHandRig} from './Duels';
 import {shortTurn} from './Gallop';
 import {pivot} from './Regalia';
 import {ease,type Shot} from './Stagecraft';
@@ -15,14 +15,15 @@ function heading(model:T.Group){
 // Work in a horizontal plane along the move. Choose the most open side
 // without crossing through the board as the camera tracks in.
 export function directDuel(kind:Signature,white:boolean,attacker:T.Group,victim:T.Group,
-  cast:Iterable<T.Group>,effects:T.Group,camera:T.PerspectiveCamera,cinema:boolean){
+  cast:Iterable<T.Group>,effects:T.Group,camera:T.PerspectiveCamera,cinema:boolean,continues=false){
   const root=attacker.parent!;
   const frame=pivot(effects);
   frame.position.copy(victim.position).setY(.11);
   const forward=frame.position.clone().sub(attacker.position).setY(0).normalize();
   const front=forward.clone().cross(up);
   const view=camera.position.clone().sub(frame.position).setY(0).normalize();
-  const sign=front.dot(view)<0?-1:1;
+  // Show the right-hand gesture from the open side of the body for either team.
+  const sign=hasHandRig(kind)||front.dot(view)<0?-1:1;
   front.multiplyScalar(sign);
   frame.rotation.y=Math.atan2(front.x,front.z);
   const stage=pivot(frame);
@@ -44,7 +45,7 @@ export function directDuel(kind:Signature,white:boolean,attacker:T.Group,victim:
   frame.attach(victim);
   const actorYaw=heading(attacker),victimYaw=heading(victim);
   const origin=attacker.position.clone(),base=victim.position.clone();
-  const act=buildDuel(kind,attacker,victim,stage,white,sign);
+  const act=buildDuel(kind,attacker,victim,stage,white,sign,continues);
   const center=new T.Vector3(),arm=new T.Vector3();
   const aim=(shot:Shot)=>{
     center.set(shot.x,shot.y,0).applyQuaternion(frame.quaternion).add(frame.position);
@@ -82,14 +83,16 @@ export function directDuel(kind:Signature,white:boolean,attacker:T.Group,victim:
     victim.rotation.y=shortTurn(victimYaw,angleV,u);
   }
   enter(0);
+  const impactCue=kind==='shield'?'bonk':kind==='slap'?'slap':undefined;
+  const hit=act.cues.find(([,cue])=>cue===impactCue)?.[0]??
+    ({whistle:.24,charge:.523,gallop:.651,judgement:.711,shield:.529,slap:.5})[kind];
   function pose(t:number){
     const shot=act.pose(t);
-    const contact={shield:.535,whistle:.24,charge:.523,gallop:.651,slap:.504,judgement:.711}[kind];
     for(const {model,delay,inside} of audience){
       if(inside)continue;
       const u=t-delay;
       const airborne=kind==='judgement'||kind==='gallop';
-      model.userData.mood=u>contact+.205?'wink':u>contact?'shock':
+      model.userData.mood=u>hit+.205?'wink':u>hit?'shock':
         airborne&&u>.207?'awe':u>.09?'alert':'idle';
     }
     const {center,arm}=aim(shot);
@@ -99,12 +102,13 @@ export function directDuel(kind:Signature,white:boolean,attacker:T.Group,victim:
   }
 
   let detached=false;
-  function detach(){
+  function detach(keepVictim=false){
     if(detached)return;
     detached=true;
     act.dispose?.();
     root.attach(attacker);
-    victim.removeFromParent();
+    if(keepVictim)root.attach(victim);
+    else victim.removeFromParent();
     release(frame);
   }
 

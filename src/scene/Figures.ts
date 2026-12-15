@@ -84,6 +84,8 @@ export function facing(x:number,z:number){
 
 export type Mood='idle'|'check'|'alert'|'happy'|'sleep'|'shock'|'wonder'|'wink'|'brace'|'down'|'awe';
 export const facePoint={p:[.637,.186],n:[.927,.157],b:[.596,.148],q:[.714,.158],k:[.765,.164],r:[.51,.207]} as const;
+// Half width of the carving at eye level, measured before the board scale.
+export const faceRadius={p:.211,r:.218,b:.147,n:.152,q:.167,k:.178} as const;
 export function expression(g:T.Group,type:PieceSymbol,seed:number){
   const horse=type==='n';
   const face=pivot(g.getObjectByName('horse')??g);face.name='face';

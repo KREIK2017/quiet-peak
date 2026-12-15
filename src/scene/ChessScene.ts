@@ -15,6 +15,7 @@ import {release,carved,cord,surface} from './Carving';
 import { FILES, isLightSquare, squareToWorld, worldToSquare } from '../game/coordinates';
 
 type SelectHandler = (square: Square) => void;
+type BonusExit=Exclude<Exit,Signature|'pistol'>;
 
 const PALETTE = {
   light: 0xc7a77b, dark: 0x526e68, frame: 0x493029, ivory: 0xfff1d2,
@@ -463,6 +464,11 @@ export class ChessScene {
       await this.signature(kind,attacker,victim,capturer,to,enPassant);
       return kind;
     }
+    const piece=attacker.userData.type as PieceSymbol;
+    if(kind!=='pistol'&&(piece==='p'||piece==='k')){
+      await this.signature(signatures[piece],attacker,victim,capturer,to,enPassant,kind);
+      return kind;
+    }
     return this.film(async()=>{
       const origin = attacker.position.clone(), focus = victim.position.clone().setY(.85);
       if(capturer==='w' && origin.distanceTo(victim.position)>1.05){
@@ -502,10 +508,7 @@ export class ChessScene {
           victim.rotation.z=.62*t*t;
         });
         victim.removeFromParent();
-      }else if(kind==='pterodactyl') await this.pterodactylAbduction(victim,dir,attacker);
-      else if(kind==='police') await this.policeArrest(victim,dir,attacker);
-      else if(kind==='trapdoor')await this.trapdoorExit(victim);
-      else await this.special(kind,victim,dir,attacker);
+      }else await this.bonusExit(kind,victim,dir,attacker);
       attacker.userData.mood='happy';
       await this.approach(middle,dir.clone().multiplyScalar(Math.max(5.4/aspect,distance)),530,u=>turnA(1-u));
       attacker.rotation.y=startYaw;
@@ -514,8 +517,15 @@ export class ChessScene {
     });
   }
 
-  private async signature(kind:Signature,actor:THREE.Group,target:THREE.Group,color:Color,to:Square,enPassant:boolean){
-    const director=directDuel(kind,color==='w',actor,target,this.pieces.values(),this.effects,this.camera,this.cinema);
+  private bonusExit(kind:BonusExit,victim:THREE.Group,dir:THREE.Vector3,attacker:THREE.Group){
+    if(kind==='pterodactyl')return this.pterodactylAbduction(victim,dir,attacker);
+    if(kind==='police')return this.policeArrest(victim,dir,attacker);
+    if(kind==='trapdoor')return this.trapdoorExit(victim);
+    return this.special(kind,victim,dir,attacker);
+  }
+
+  private async signature(kind:Signature,actor:THREE.Group,target:THREE.Group,color:Color,to:Square,enPassant:boolean,bonus?:BonusExit){
+    const director=directDuel(kind,color==='w',actor,target,this.pieces.values(),this.effects,this.camera,this.cinema,!!bonus);
     const {act,start}=director;
     const focus=new THREE.Vector3();
     const end=squareToWorld(to);
@@ -540,6 +550,20 @@ export class ChessScene {
         await this.tween(act.duration,director.pose,act.cues);
         const last=director.pose(1);
         focus.copy(last.center);
+        if(bonus){
+          const dir=last.arm.clone().setY(0).normalize().setY(.59).normalize();
+          director.detach(true);
+          focus.copy(target.position).setY(.85);
+          const offset=dir.clone().multiplyScalar(5.4/Math.min(1,this.camera.aspect));
+          await this.approach(focus,offset,390);
+          await this.bonusExit(bonus,target,dir,actor);
+          actor.userData.mood='happy';
+          focus.set(end.x,.78,end.z);
+          await this.approach(focus,offset,292);
+          await this.animateMove(actor.userData.square,to);
+          yaw=director.heading();
+          return;
+        }
         if(this.cinema){
           const offset=last.arm.clone(),from=focus.clone();
           const close=new THREE.Vector3(end.x,kind==='shield'?.56:.752,end.z);

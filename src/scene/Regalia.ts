@@ -18,9 +18,10 @@ export function star(n:number,inner=.42):Point[]{
 
 // Reliefs share the same crest, from a pawn's shield to the queen's halo.
 export function shield(parent:T.Group,white:boolean){
-  const plate=pivot(parent,-.151,.321,.176);
+  // Figures face local +Z, so their anatomical left is local +X.
+  const plate=pivot(parent,.197,.321,.217);
   plate.name='shield';
-  plate.rotation.set(-.12,-.56,.09);
+  plate.rotation.set(-.12,.51,-.09);
   const gold=surface(white?0xe0a14a:0xb6cfff,.45);
   const field=surface(white?0x09655f:0x492966,.17);
   const shadow=surface(white?0x66341c:0x1d152c);

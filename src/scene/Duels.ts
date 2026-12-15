@@ -2,19 +2,26 @@ import * as T from 'three';
 import type {PieceSymbol} from 'chess.js';
 import type {Signature} from '../game/episodes';
 import {attach,carved,surface,turn} from './Carving';
-import {facePoint,pieceHeight} from './Figures';
+import {facePoint,faceRadius,pieceHeight} from './Figures';
 import {mountKnight} from './Gallop';
 import {judgement} from './Judgement';
 import {boots,bullCrest,pivot,star} from './Regalia';
-import {makeArm,pawnGlove,royalGlove} from './Hands';
+import {makeArm,pawnGlove,royalGlove,shieldArm} from './Hands';
 import {arc,burst,defeated,dust,ease,mix,paint,phase,pulse,shockwave,tau,type Performance} from './Stagecraft';
 
-type Cast={stage:T.Group;actor:T.Group;target:T.Group;white:boolean;face:number};
+type Cast={stage:T.Group;actor:T.Group;target:T.Group;white:boolean;face:number;continues:boolean};
+export const hasHandRig=(kind:Signature)=>kind==='shield'||kind==='slap';
 
-function shieldBash({stage,actor,target,white}:Cast):Performance{
-  const shield=actor.getObjectByName('shield')!;
-  const rest=shield.position.clone(),orientation=shield.rotation.clone();
-  const {hand,silk,reach}=makeArm(stage,white,false);
+// ZXY tilt rocks a piece on the lip of its base, keeping it above the board.
+function rock(actor:T.Group,radius:number){
+  const {x,z}=actor.rotation;
+  const tilt=Math.hypot(Math.sin(x),Math.cos(x)*Math.sin(z));
+  actor.position.y=Math.max(actor.position.y,.91*actor.scale.y*radius*tilt);
+}
+
+function shieldBash({stage,actor,target,white,continues}:Cast):Performance{
+  const guard=shieldArm(actor,white);
+  const {hand,silk,reach,dispose}=makeArm(actor,white,'pawn');
   pawnGlove(hand,silk);
   const wood=surface(white?0x9e461c:0x432647),band=surface(white?0xffbe53:0xa8c2ee,.3);
   const trim=surface(white?0x602513:0x1e1833);
@@ -27,52 +34,47 @@ function shieldBash({stage,actor,target,white}:Cast):Performance{
   const height=pieceHeight[target.userData.type as PieceSymbol]*target.scale.y;
   return {duration:2220,sample:.394,cues:[[.077,'step'],[.139,'clang'],[.293,'draw'],[.44,'swing'],[.529,'bonk'],[.644,'pop'],[.836,'step'],[.875,'step'],[.996,'step']],
     pose(t){
-      const cover=ease(t,0,.147)*(1-ease(t,.218,.36)),wind=ease(t,.217,.364)*(1-ease(t,.411,.528));
-      const swing=ease(t,.403,.549),recoil=pulse(t,.544,.694);
-      const bash=ease(t,.406,.536)*(1-ease(t,.571,.736));
-      const march=ease(t,.748,1),feet=2*phase(t,.748,1);
+      const cover=ease(t,0,.147)*(1-ease(t,.218,.36)),wind=ease(t,.217,.364)*(1-ease(t,.416,.504));
+      const swing=ease(t,.432,.552),recoil=pulse(t,.528,.646);
+      const bash=ease(t,.405,.53)*(1-ease(t,.566,.713));
+      const march=continues?0:ease(t,.748,1),feet=continues?0:2*phase(t,.748,1);
       const show=ease(t,.183,.309)*(1-ease(t,.667,.772));
       const vanish=phase(t,.637,.929);
       const squash=ease(t,.528,.582)*(1-ease(t,.604,.662));
-      const airborne=arc(phase(t,.372,.644))*Math.max(.126,(height-.824)*.78+.126);
-      actor.position.set((-1.02-.071*wind+.102*bash)*(1-march),airborne+.022*cover+.117*Math.abs(Math.sin(feet*Math.PI)),0);
-      actor.rotation.set(-.072*wind,.41-.312*cover+.101*bash,.063*wind-.065*bash+.047*recoil);
+      const airborne=arc(phase(t,.36,.704))*(.178+.963*(height-.763));
+      actor.position.set((1.02+.071*wind-.116*bash)*(1-march),airborne+.022*cover+.117*Math.abs(Math.sin(feet*Math.PI)),0);
+      actor.rotation.set(-.072*wind,-.37+.245*cover+.161*wind-.215*bash,-.063*wind+.065*bash-.047*recoil);
+      rock(actor,.267);
       actor.userData.mood=t<.157?'brace':t<.53?'alert':t<.667?'shock':'happy';
-      shield.position.copy(rest);
-      // The pawn itself isn't mirrored, so move the shield clear of its fist
-      // in local coordinates when we film from the other side.
-      const side=stage.scale.x;
-      const swap=side<0?ease(t,.027,.154)*(1-ease(t,.753,.939)):0;
-      shield.position.x=mix(rest.x,-rest.x,swap)+side*(.097*cover-.046*show);
-      shield.position.y+=.151*cover;
-      shield.position.z+=.118*cover+.07*show;
-      shield.rotation.set(orientation.x+.21*cover,orientation.y*(1-2*swap)+side*.56*cover,
-        orientation.z*(1-2*swap)+side*(-.174*cover+.102*recoil));
-      const lift=ease(t,.205,.367)*(1-ease(t,.626,.747));
-      const raise=actor.position.y+.301+.302*lift;
-      hand.position.set(mix(actor.position.x+.37+.064*lift-.089*wind,-.502,bash),
-        mix(raise,height-.092,bash)-.196*squash+.063*recoil,.182-.108*bash);
-      hand.rotation.set(-.051*wind,.049,.786*wind-.923*swing-.404+.781*ease(t,.557,.717));
-      reach(actor,show);
+      guard.pose(cover,show,recoil);
+      const lift=ease(t,.205,.367)*(1-ease(t,.614,.733));
+      const extend=ease(t,.419,.516)*(1-ease(t,.548,.629));
+      const contact=ease(t,.458,.528)*(1-ease(t,.557,.614));
+      const raise=actor.position.y+.301+.266*lift;
+      // Rebound and tuck the fist back before the squash is released.
+      hand.position.set(mix(actor.position.x-.375-.042*lift+.043*wind,.504,extend)+.054*recoil,
+        mix(raise,height-.096,contact)-.121*squash+.067*recoil,.109-.208*wind-.058*extend+.165*recoil);
+      hand.rotation.set(-.077*wind,-.049,.294-.835*wind+1.013*swing-1.298*ease(t,.557,.63)+.254*ease(t,.645,.752));
+      reach(show,ease(t,.486,.528)*(1-ease(t,.556,.617)));
       glint.scale.setScalar(.061*pulse(t,.278,.44));
       target.userData.mood=t<.176?'idle':t<.469?'awe':t<.64?'brace':'shock';
       target.scale.y*=1-.646*squash;
       target.scale.x*=1+.34*squash;
       target.rotation.x=-.14*pulse(t,.214,.505);
-      if(t>=.637)defeated(target,vanish,1.246,.795,1.5);
+      if(!continues&&t>=.637)defeated(target,vanish,1.246,.795,1.5);
       impact(phase(t,.529,.711),-.087,height,.18,.81);
       puff(phase(t,.545,.748),0,0,.8);
       rebound(phase(t,.834,.955),1.02,0,.437);
-      const follow=ease(t,.557,.77)*(1-ease(t,.821,.985));
-      return {x:-.5+.38*follow+.5*march,y:.668+.136*wind+.296*follow+.261*airborne-.034*pulse(t,.537,.58),
-        width:2.38+1.07*follow,height:1.868+.79*follow+.268*airborne,pan:.122-.246*swing,tilt:.216+.081*recoil};
+      const follow=continues?0:ease(t,.557,.77)*(1-ease(t,.821,.985));
+      return {x:-.5+.38*follow+.5*march,y:.668+.122*wind+.296*follow+.526*airborne-.034*pulse(t,.537,.58),
+        width:2.38+1.07*follow,height:1.868+.79*follow+.69*airborne,pan:.122-.246*swing,tilt:.216+.081*recoil};
     },
-    dispose(){shield.position.copy(rest);shield.rotation.copy(orientation)}
+    dispose(){guard.dispose();dispose()}
   };
 }
 
-function royalSlap({stage,actor,target,white,face}:Cast):Performance{
-  const {hand:wrist,silk,reach}=makeArm(stage,white,true);
+function royalSlap({stage,actor,target,white,face,continues}:Cast):Performance{
+  const {hand:wrist,silk,reach,dispose}=makeArm(actor,white,'king');
   const fold=royalGlove(wrist,silk);
   const impact=burst(stage,0xffbb4e,18);
   const dizziness=pivot(stage);
@@ -82,43 +84,55 @@ function royalSlap({stage,actor,target,white,face}:Cast):Performance{
     const spark=attach(dizziness,carved(star(5),.09,.009),bright,.288*Math.cos(a),.046*Math.sin(2*a),.288*Math.sin(a));
     spark.scale.setScalar(.066);
   }
-  const crownY=pieceHeight[target.userData.type as PieceSymbol]*target.scale.y+.091;
-  return {duration:2810,sample:.348,cues:[[.107,'draw'],[.297,'check'],[.438,'swing'],[.504,'slap'],[.607,'chime'],[.728,'fall'],[.99,'step']],
+  const opponent=target.userData.type as PieceSymbol;
+  const crownY=pieceHeight[opponent]*target.scale.y+.091;
+  const cheek=faceRadius[opponent]*target.scale.x;
+  // The knight's long head puts its cheek forward of the base centre.
+  const wristAtContact=cheek+(opponent==='n'?.263:.287);
+  return {duration:2810,sample:.348,cues:[[.107,'draw'],[.297,'check'],[.438,'swing'],[.5,'slap'],[.607,'chime'],[.728,'fall'],[.99,'step']],
     pose(t){
       const lift=ease(t,.03,.184),back=pulse(t,.202,.481),flick=ease(t,.441,.52);
-      const open=lift*(1-ease(t,.728,.828)),spin=phase(t,.504,.769);
-      const after=phase(t,.756,.905),stroll=ease(t,.804,1);
+      const open=lift*(1-ease(t,.728,.828)),spin=phase(t,.509,.769);
+      const after=continues?0:phase(t,.756,.905),stroll=continues?0:ease(t,.804,1);
       const motion=ease(t,.396,.506)*(1-ease(t,.534,.692));
       const snap=pulse(t,.5,.572);
-      actor.position.set((-1.026-.058*back+.168*motion)*(1-stroll),.127*arc(stroll),0);
-      actor.rotation.set(-.09*pulse(t,0,.3),.31+.405*motion-.18*back,.072*back-.126*motion);
+      actor.position.set((1.026+.058*back-.164*motion)*(1-stroll),.127*arc(stroll),0);
+      actor.rotation.set(-.09*pulse(t,0,.3),-.388+.264*back-.385*motion,-.072*back+.126*motion);
+      rock(actor,.38);
       actor.userData.mood=t<.539?'alert':t<.606?'wink':'happy';
       const retreat=ease(t,.528,.707);
       const pass=pulse(t,.502,.626);
-      const reachOut=ease(t,.439,.522)*(1-retreat);
+      const reachOut=ease(t,.409,.514)*(1-retreat);
       const suspended=.394+.091*lift+.185*back-.138*retreat;
-      wrist.position.set(mix(actor.position.x+.437+.063*lift-.013*back-.09*retreat,-.161,reachOut)-.056*pass,
-        mix(suspended,face-.122,motion)-.038*pass,.221+.138*back+.087*Math.sin(flick*Math.PI)-.068*motion+.101*pass);
-      wrist.rotation.set(.063+.042*pass,-.18+1.66*flick-1.25*retreat,
-        -.121+.256*back-.244*flick-.262*pass-.223*retreat,'ZXY');
-      fold(.72*(1-lift)+.131*back+.146*pass+.396*retreat);
-      reach(actor,open);
+      // The elbow opens first. Sweep the palm across the cheek and let
+      // the fingers follow through past the contact plane, then pull back.
+      const sweep=ease(t,.457,.566);
+      const arcBack=.063*pulse(t,.403,.508);
+      wrist.position.set(mix(actor.position.x-.456-.051*lift+.084*retreat,wristAtContact,reachOut)+arcBack+.037*pass,
+        mix(suspended,face-.073,motion)-.054*pass,.094-.226*back-.316*motion+.486*sweep*(1-retreat));
+      const roll=ease(t,.486,.573);
+      wrist.rotation.set(.186-.195*pass,.331-.271*back-.55*flick+1.24*roll-.284*retreat,
+        .334-.123*back+.728*flick+.156*pass-.337*retreat,'YXZ');
+      fold(.72*(1-lift)+.082*back+.122*pass+.425*retreat);
+      reach(open);
       target.userData.mood=t<.168?'idle':t<.489?'awe':t<.547?'brace':'shock';
       target.rotation.x=-.146*pulse(t,.124,.508);
       target.rotation.z=-.233*snap+.123*Math.sin(28*spin)*Math.sin(Math.PI*spin);
-      target.rotation.y=-.431+tau*3*spin*(2-spin)+tau*after;
-      target.position.set(.265*ease(t,.494,.553)+.805*after,.249*arc(spin)+.19*arc(after),0);
+      const whirl=1-Math.pow(1-Math.pow(spin,1.54),2.8);
+      target.rotation.y=-.431+tau*2*whirl+tau*after;
+      const push=.265*ease(t,.502,.557)*(continues?1-ease(t,.611,.769):1);
+      target.position.set(push+.805*after,.249*arc(spin)+.19*arc(after),0);
       target.scale.multiplyScalar(1-ease(after,0,1));
       target.visible=after<1;
       dizziness.position.copy(target.position);
       dizziness.position.y+=crownY;
       dizziness.rotation.y=spin*tau;
       dizziness.scale.setScalar(ease(t,.538,.609)*(1-ease(t,.762,.841)));
-      impact(phase(t,.504,.644),-.05,face,.194,.83);
+      impact(phase(t,.5,.64),-cheek,face,.156,.75);
       const spread=ease(t,.47,.628)*(1-ease(t,.828,.973));
       return {x:-.494+.286*ease(t,.436,.671)+.208*stroll,y:.705+.128*spread-.029*snap,
         width:2.387+.551*spread,height:1.936+.34*spread,pan:-.082+.223*lift-.24*flick,tilt:.166+.145*spin};
-    }};
+    },dispose};
 }
 
 function whistleChase({stage,actor,target,white}:Cast):Performance{
@@ -255,16 +269,22 @@ function ride({stage,actor,target,white}:Cast):Performance{
     },dispose:horse.dispose};
 }
 
-// Staging coordinates always read left to right. Mirror the whole shot when
-// the opposite side of the board is closer to the player's current camera.
-export function buildDuel(kind:Signature,actor:T.Group,target:T.Group,stage:T.Group,white:boolean,sign=1):Performance{
+// The effects and captured piece use the same facing convention in every shot.
+// A rigged actor is posed in the physical frame, never reflected with the FX.
+export function buildDuel(kind:Signature,actor:T.Group,target:T.Group,stage:T.Group,white:boolean,sign:number,continues=false):Performance{
   const actorSize=actor.scale.x,targetSize=target.scale.x;
   const face=facePoint[target.userData.type as PieceSymbol][0]*targetSize;
-  const cast={actor,target,stage,white,face};
+  const cast={actor,target,stage,white,face,continues};
   const action=kind==='judgement'?judgement(stage,actor,target,white,face):
     ({shield:shieldBash,whistle:whistleChase,charge:bullRush,gallop:ride,slap:royalSlap})[kind](cast);
   stage.scale.x=sign;
-  return {...action,pose(t){
+  // Bonus exits take over once the right arm has folded back. Keep the
+  // captured piece on its square and skip the ordinary departure cues.
+  const cut=continues?(kind==='shield'?.774:.844):1;
+  const cues:Performance['cues']=action.cues
+    .filter(([at])=>!continues||at<.63).map(([at,cue])=>[at/cut,cue]);
+  return {...action,cues,duration:action.duration*cut,pose(time){
+    const t=time*cut;
     actor.scale.setScalar(actorSize);
     target.scale.setScalar(targetSize);
     actor.rotation.set(0,.478,0,'ZXY');
@@ -272,6 +292,7 @@ export function buildDuel(kind:Signature,actor:T.Group,target:T.Group,stage:T.Gr
     target.position.set(0,0,0);target.visible=true;
     const shot=action.pose(t);
     for(const model of [actor,target]){
+      if(model===actor&&hasHandRig(kind))continue;
       model.position.x*=sign;
       model.rotation.y*=sign;
       model.rotation.z*=sign;
