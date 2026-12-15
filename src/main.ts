@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter';
 import './styles.css';
+import {bindSnapshots} from './snapshot';
 import {glyph,icon,logo,volumeIcon} from './icons';
 import {invitedRoom,startTelegram} from './telegram';
 import { cinema } from './Cinema';
@@ -21,6 +22,7 @@ app.innerHTML = `
     <aside class="panel game-panel" aria-label="Панель партії">
       <header class="panel-heading">
         <h1>${logo}Funny Chess</h1>
+        <button id="snapshot" class="tool" data-snapshot title="Зберегти знімок PNG" aria-label="Зберегти знімок PNG">${glyph('camera')}</button>
         <button id="theme" class="tool" aria-label="Змінити освітлення" title="Змінити освітлення">${glyph('moon')}</button>
         <button id="sound" class="tool" title="Звук" aria-label="Звук"></button>
       </header>
@@ -51,7 +53,7 @@ app.innerHTML = `
         <button id="room-link" hidden>${glyph('link')}Запросити</button>
         <button id="undo" title="Скасувати хід">${glyph('undo')}Назад</button>
         <button id="hint" title="Показати можливий хід">${glyph('hint')}Підказка</button>
-        <button id="camera" title="Змінити ракурс">${glyph('camera')}Камера</button>
+        <button id="camera" title="Змінити ракурс">${glyph('orbit')}Камера</button>
       </div>
       <button id="menu-button">${glyph('back')}До меню</button>
     </aside>
@@ -105,7 +107,15 @@ app.innerHTML = `
       <form method="dialog"><button value="cancel" autofocus>Скасувати</button><button class="primary" value="resign">Здатися</button></form>
     </dialog>
     <div class="modal hidden" id="result" role="dialog" aria-modal="true" aria-labelledby="result-title">
-      <section class="modal-card"><h2 id="result-title"></h2><p id="result-reason"></p><div class="menu-buttons"><button class="primary" id="rematch">Реванш</button><button id="save-pgn">${glyph('download')}Зберегти PGN</button><button id="result-menu">${glyph('back')}До меню</button></div></section>
+      <section class="modal-card">
+        <h2 id="result-title"></h2><p id="result-reason"></p>
+        <div class="menu-buttons">
+          <button class="primary" id="rematch">Реванш</button>
+          <button id="save-png" data-snapshot>${glyph('camera')}Зберегти знімок PNG</button>
+          <button id="save-pgn">${glyph('download')}Зберегти ходи PGN</button>
+          <button id="result-menu">${glyph('back')}До меню</button>
+        </div>
+      </section>
     </div>
     <div class="toast hidden" id="toast" role="status"></div>
     <div class="sr-only" id="announcer" aria-live="polite"></div>
@@ -431,6 +441,7 @@ async function receive(state:RoomState){
   }finally{busy=false;renderUi();}
 }
 
+bindSnapshots(scene,showToast);
 const room=new Online(receive,renderUi,showToast);
 window.setInterval(paintClocks,250);
 scene.sync(game.chess); renderUi();

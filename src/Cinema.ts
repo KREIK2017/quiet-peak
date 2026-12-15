@@ -37,7 +37,11 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
   const panel=document.createElement('aside');
   panel.className='panel cinema hidden';
   panel.innerHTML=`
-    <header class="panel-heading"><h2>${glyph('film')}Кінотеатр</h2><button class="tool" aria-label="Звук" title="Звук" id="film-audio"></button></header>
+    <header class="panel-heading">
+      <h2>${glyph('film')}Кінотеатр</h2>
+      <button class="tool" data-snapshot title="Зберегти кадр PNG" aria-label="Зберегти кадр PNG">${glyph('camera')}</button>
+      <button class="tool" aria-label="Звук" title="Звук" id="film-audio"></button>
+    </header>
     <div class="reel">
       <label>Епізод<select id="show">${Object.entries(shows).map(([v,title])=>`<option value="${v}">${title}</option>`).join('')}</select></label>
       <label>Колір<select id="cast"><option value="w">Білі</option><option value="b">Чорні</option></select></label>
@@ -82,7 +86,7 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
     if(active)return;
     active=true;
     const inputs=panel.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('button,select');
-    inputs.forEach(b=>b.disabled=true);
+    inputs.forEach(b=>b.disabled=save||!b.hasAttribute('data-snapshot'));
     let finish:ReturnType<typeof capture>|undefined;
     try{
       audio.unlock();

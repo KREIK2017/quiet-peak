@@ -36,6 +36,15 @@ export class ChessScene {
   frameWriter?:{time:number,frame:(canvas:HTMLCanvasElement)=>Promise<void>};
   private still?:THREE.Group;
   get canvas(){return this.renderer.domElement;}
+  snapshot(){
+    const image=document.createElement('canvas');
+    image.width=this.canvas.width;
+    image.height=this.canvas.height;
+    // Copy immediately after rendering, before WebGL clears the drawing buffer.
+    this.renderer.render(this.scene,this.camera);
+    image.getContext('2d')!.drawImage(this.canvas,0,0);
+    return image;
+  }
   private readonly root = new THREE.Group();
   private readonly decor = new THREE.Group();
   private readonly effects = new THREE.Group();
