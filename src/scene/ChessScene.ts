@@ -1,3 +1,4 @@
+import type {Highlight} from '../game/highlights';
 import {idleBeat} from '../game/reactions';
 import {t} from '../i18n';
 import * as THREE from 'three';
@@ -9,7 +10,7 @@ import type { GameAudio,Cue } from '../audio/GameAudio';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Chess,type Color,type PieceSymbol,type Square } from 'chess.js';
 import {figure,facing,expression,type Mood} from './Figures';
-import {buildAct,chooseExit,isSignature,signatures,specials,type Exit,type Special,type Signature} from './Acts';
+import {buildAct,isSignature,signatures,specials,type Exit,type Special,type Signature} from './Acts';
 import {directDuel} from './Director';
 import {mountKnight,shortTurn} from './Gallop';
 import {release,carved,cord,surface} from './Carving';
@@ -46,13 +47,29 @@ export class ChessScene {
   private checkFrom=0;
   finales=true;
   private skipping=false;
+  // A reel may chain a capture, a reaction and a finale. Stop all three
+  // together while allowing each scene's existing cleanup to run.
+  setCinemaStop(stop:boolean){
+    if(!this.cinema)return;
+    this.skipping=stop;
+    if(stop)this.advance?.(performance.now());
+  }
   get motionOff(){return !this.cinema && (this.motion==='off'||this.reduced.matches)}
   get fullScenes(){return this.cinema || (!this.motionOff && this.motion!=='moves')}
   skip(){if(!this.cinema && this.filming){this.skipping=true;this.advance?.(performance.now())}}
   frameWriter?:{time:number,frame:(canvas:HTMLCanvasElement)=>Promise<void>};
   private still?:THREE.Group;
   private stillDuel?:()=>void;
-  private recent:Exit[]=[];
+  private replaying=false;
+  private get studio(){return this.cinema&&!this.replaying}
+  private filmSize?:readonly [number,number];
+  onFrame?:(source:HTMLCanvasElement)=>void;
+
+  setFilmSize(size?:readonly [number,number]){
+    this.filmSize=size;
+    this.canvas.style.objectFit=size?'contain':'';
+    this.resize();
+  }
   get canvas(){return this.renderer.domElement;}
   snapshot(){
     const image=document.createElement('canvas');
@@ -69,6 +86,9 @@ export class ChessScene {
   private readonly skies={sunset:peaks(false),blue:peaks(true)};
   private readonly look=new THREE.Vector3();
   private animationFrame = 0;
+  covered?:()=>boolean;
+  private dirty=true;
+  invalidate=()=>{this.dirty=true};
   private playerColor: Color = 'w';
   private handler: SelectHandler | null = null;
   private selected: Square | null = null;
@@ -79,7 +99,7 @@ export class ChessScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, innerWidth < 700 ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -88,6 +108,7 @@ export class ChessScene {
     this.renderer.domElement.setAttribute('aria-label', t('3D chessboard. Select a piece, then a destination square.'));
     mount.append(this.renderer.domElement);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.addEventListener('change',this.invalidate);
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
     this.controls.minDistance = 9;
@@ -168,8 +189,8 @@ export class ChessScene {
   }
 
   sync(game: Chess): void {
+    this.invalidate();
     this.stillDuel?.();this.stillDuel=undefined;
-    if(!this.cinema && game.moveNumber()===1 && game.turn()==='w')this.recent=[];
     if(this.still){release(this.still);this.still=undefined}
     this.effects.clear();
     for(const piece of this.pieces.values()){
@@ -228,7 +249,7 @@ export class ChessScene {
     const board=!this.filming&&!this.advance&&!this.cinema&&!this.frameWriter;
     const elapsed=(now-this.positionSince)/1000;
     const waiting=(now-this.idle)/1000;
-    const time=this.motionOff || (board&&!this.reactions)?0:now/1000;
+    const time=this.motionOff || (board&&!this.reactions) || (this.cinema&&!this.advance&&!this.filming&&!this.frameWriter)?0:now/1000;
     let index=0;
     const count=this.pieces.size;
     for(const [sq,p] of this.pieces){
@@ -278,7 +299,7 @@ export class ChessScene {
     const axis=this.direction().setY(.33).normalize();
     const offset=axis.clone().multiplyScalar(Math.max(2.42,1.63/this.camera.aspect));
     const front=Math.atan2(axis.x,axis.z);
-    const start=this.cinema?front-1.28:original.y;
+    const start=this.studio?front-1.28:original.y;
     const blockers=new Map<THREE.Group,number>();
     for(const piece of this.pieces.values()){
       const delta=piece.position.clone().sub(origin);
@@ -316,7 +337,7 @@ export class ChessScene {
       queen.position.y=origin.y+.049*turn-.031*sigh;
       queen.userData.mood=t<.18?'shock':t<.29?'brace':t<.66?'judge':t<.74?'sleep':'judge';
     };
-    if(this.cinema){
+    if(this.studio){
       this.controls.minDistance=1;
       this.controls.minPolarAngle=.14;
       this.controls.maxPolarAngle=1.6;
@@ -329,7 +350,7 @@ export class ChessScene {
     try{
       await this.film(async()=>{
         const zoom=this.dolly(this.controls.target,center,center.clone().add(offset));
-        await this.tween(this.cinema?2850:2170,t=>{
+        await this.tween(this.studio?2850:2170,t=>{
           const u=THREE.MathUtils.smoothstep(t,0,.34);
           clear(THREE.MathUtils.smoothstep(t,.04,.24));
           zoom(u);
@@ -346,12 +367,48 @@ export class ChessScene {
     }finally{
       clear(0);
       witness(0,0);
-      if(!this.cinema){
+      if(!this.studio){
         queen.rotation.copy(original);
         queen.position.copy(origin);
         queen.userData.mood=null;
       }
     }
+  }
+
+  // Rebuild only the rendering scene. No moves are sent to the game,
+  // the engine or the room while watching or exporting a clip.
+  async replay(clip:Highlight,play=true){
+    const {move,kind,queen}=clip;
+    this.replaying=true;
+    try{
+      this.resetCamera();
+      this.sync(new Chess(move.before));
+      this.setHighlights(move.from,[move.to],null);
+      if(!play)return;
+      await this.tween(460,()=>{});
+      if(this.skipping)return;
+      this.setHighlights(null,[],null);
+      if(clip.exit){
+        await this.animateCapture(move.from,move.to,move.color,move.isEnPassant(),clip.exit);
+      }else{
+        if(move.captured){
+          const victim=this.pieces.get(move.isEnPassant()?`${move.to[0]}${move.from[1]}` as Square:move.to);
+          if(victim)victim.visible=false;
+        }
+        await this.animateMove(move.from,move.to);
+      }
+      if(this.skipping)return;
+      this.sync(new Chess(move.after));
+      this.setHighlights(null,[],[move.from,move.to]);
+      this.audio.play(move.captured?'capture':/[+#]$/.test(move.san)?'check':'move');
+      if(queen)await this.disbelief(queen);
+      if(kind==='court'||kind==='throne'){
+        await this.tween(440,()=>{});
+        if(this.skipping)return;
+        await this.playVictory(move.color);
+      }
+      await this.tween(730,()=>{});
+    }finally{this.replaying=false}
   }
 
   preview(kind:Exit|'disbelief'|'court'|'throne'|'move'|'jump'|'emotions',color:Color,piece:PieceSymbol,play=true){
@@ -458,6 +515,7 @@ export class ChessScene {
   setHighlights(selected: Square | null, legal: Square[], last?: [Square, Square] | null): void {
     if(last && last!==this.lastMove)this.celebration=performance.now()+1050;
     this.idle=performance.now();
+    this.invalidate();
     this.selected = selected; this.legal = new Set(legal); if (last !== undefined) this.lastMove = last;
     for (const [square, mesh] of this.boardMeshes) {
       const material = mesh.material as THREE.MeshStandardMaterial;
@@ -499,7 +557,7 @@ export class ChessScene {
     };
     try {
       const result = await action();
-      if(focus && this.cinema){
+      if(focus && this.studio){
         // Keep the hero in the final shot for replay, screenshots and export.
         position.copy(this.camera.position);
         rotation.copy(this.camera.quaternion);
@@ -520,7 +578,7 @@ export class ChessScene {
       return result;
     } finally {
       this.controls.target.copy(target);
-      this.skipping=false;
+      if(!this.cinema)this.skipping=false;
       this.restoreView();
     }
   }
@@ -580,11 +638,11 @@ export class ChessScene {
       const rest=facing(endPos.x,endPos.z);
       const ease=THREE.MathUtils.smoothstep;
       try{
-        await this.tween(this.cinema?1640:1120,t=>{
+        await this.tween(this.studio?1640:1120,t=>{
           const travel=ease(t,.071,.902);
           const leap=THREE.MathUtils.clamp((t-.206)/.522,0,1);
           const flight=4*leap*(1-leap);
-          if(this.cinema)this.trackKnight(start.x,start.z,endPos.x,endPos.z,travel,flight);
+          if(this.studio)this.trackKnight(start.x,start.z,endPos.x,endPos.z,travel,flight);
           const open=ease(t,0,.165)*(1-ease(t,.784,1));
           const lift=rig.pose(open,3.8*t,flight);
           const heading=shortTurn(shortTurn(yaw,run,ease(t,0,.185)),rest,ease(t,.765,1));
@@ -608,13 +666,11 @@ export class ChessScene {
     });
   }
 
-  async animateCapture(from:Square,to:Square,capturer:Color,enPassant=false,forced?:Exit):Promise<Exit|null>{
+  async animateCapture(from:Square,to:Square,capturer:Color,enPassant:boolean,kind:Exit):Promise<Exit|null>{
     const captureSquare = enPassant ? `${to[0]}${from[1]}` as Square : to;
     const victim = this.pieces.get(captureSquare), attacker = this.pieces.get(from);
     if(!victim||!attacker||this.motionOff)return null;
     if(!this.fullScenes){await this.animateMove(from,to);return null;}
-    const kind=forced??chooseExit(attacker.userData.type,this.recent);
-    if(!this.cinema)this.recent=[...this.recent.slice(-2),kind];
     victim.userData.mood='idle';attacker.userData.mood='alert';
     if(isSignature(kind)){
       await this.signature(kind,attacker,victim,capturer,to,enPassant);
@@ -681,14 +737,14 @@ export class ChessScene {
   }
 
   private async signature(kind:Signature,actor:THREE.Group,target:THREE.Group,color:Color,to:Square,enPassant:boolean,bonus?:BonusExit){
-    const director=directDuel(kind,color==='w',actor,target,this.pieces.values(),this.effects,this.camera,this.cinema,!!bonus);
+    const director=directDuel(kind,color==='w',actor,target,this.pieces.values(),this.effects,this.camera,this.studio,!!bonus);
     const {act,start}=director;
     const focus=new THREE.Vector3();
     const end=squareToWorld(to);
     let yaw=0;
     try{
       await this.film(async()=>{
-        if(this.cinema){
+        if(this.studio){
           director.enter(1);
           director.pose(0);
           const offset=start.arm.clone();
@@ -720,7 +776,7 @@ export class ChessScene {
           yaw=director.heading();
           return;
         }
-        if(this.cinema){
+        if(this.studio){
           const offset=last.arm.clone(),from=focus.clone();
           const close=new THREE.Vector3(end.x,kind==='shield'?.56:.752,end.z);
           const turn=actor.rotation.y,face=turn<0?-.13:.13;
@@ -1033,7 +1089,7 @@ export class ChessScene {
         update(t);
         this.draw(writer.time);
         await writer.frame(this.canvas);
-        if(t===1)return;
+        if(t===1||this.skipping)return;
       }while(true);
     }
     return new Promise(resolve=>{
@@ -1051,6 +1107,7 @@ export class ChessScene {
   }
 
   setTheme(theme: 'sunset' | 'blue'): void {
+    this.invalidate();
     this.scene.background=this.skies[theme];
     this.scene.fog = new THREE.Fog(theme === 'blue' ? 0x31475a : PALETTE.sky, 18, 45);
     this.renderer.toneMappingExposure = theme === 'blue' ? .78 : 1.05;
@@ -1095,7 +1152,10 @@ export class ChessScene {
 
   private resize(): void {
     if(this.frameWriter)return;
-    const width = Math.max(1, this.mount.clientWidth); const height = Math.max(1, this.mount.clientHeight);
+    this.invalidate();
+    const [width,height]=this.filmSize??[Math.max(1,this.mount.clientWidth),Math.max(1,this.mount.clientHeight)];
+    const ratio=this.filmSize?1:Math.min(window.devicePixelRatio,innerWidth<700?1.5:2);
+    if(this.renderer.getPixelRatio()!==ratio)this.renderer.setPixelRatio(ratio);
     const old=this.boardDistance();
     this.camera.aspect=width/height;
     if(!this.filming){
@@ -1108,9 +1168,17 @@ export class ChessScene {
   private animate = (): void => {
     this.animationFrame = requestAnimationFrame(this.animate);
     if(this.frameWriter)return;
-    this.advance?.(performance.now());
-    if(!this.filming) this.controls.update();
-    this.draw(performance.now());
+    const now=performance.now();
+    const playing=!!this.advance||this.filming;
+    if(!playing&&this.covered?.()&&!this.onFrame)return;
+    this.advance?.(now);
+    if(!this.filming)this.controls.update();
+    // Static previews and games with animations off need a new frame only
+    // when the board, camera, settings or window actually change.
+    const still=this.cinema||this.motionOff||(!this.reactions&&(!this.danger.size||now-this.positionSince>=2850));
+    if(!playing&&still&&!this.dirty&&!this.onFrame)return;
+    this.draw(now);
+    this.dirty=playing||!still;
   };
   private draw(time:number){
     // On narrow screens the camera backs away to fit the board.
@@ -1125,6 +1193,7 @@ export class ChessScene {
     map.repeat.x=Math.min(1,this.camera.aspect*.24);
     map.offset.x=Math.atan2(this.look.x,-this.look.z)/(2*Math.PI)-map.repeat.x*.5;
     this.renderer.render(this.scene,this.camera);
+    this.onFrame?.(this.canvas);
   };
   dispose(): void { cancelAnimationFrame(this.animationFrame); this.controls.dispose(); this.skies.sunset.dispose(); this.skies.blue.dispose(); this.renderer.dispose(); }
 }

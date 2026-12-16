@@ -87,7 +87,18 @@ export class GameAudio {
     const dest=this.context.createMediaStreamDestination();
     const master=this.master;
     master.connect(dest);
-    return {stream:dest.stream,close:()=>master.disconnect(dest)};
+    const context=this.context;
+    let source:AudioBufferSourceNode|undefined;
+    return {
+      stream:dest.stream,
+      play(buffer:AudioBuffer){
+        source=context.createBufferSource();
+        source.buffer=buffer;
+        source.connect(dest);
+        source.start();
+      },
+      close(){source?.stop();source?.disconnect();master.disconnect(dest)}
+    };
   }
 
   toggle(){

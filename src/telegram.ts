@@ -19,7 +19,9 @@ const launch=query.get('tgWebAppStartParam');
 export const inTelegram=query.get('tg')==='1' || query.has('tgWebAppStartParam') ||
   new URLSearchParams(location.hash.slice(1)).has('tgWebAppVersion');
 
-// A launch parameter is only an invitation. The server still assigns and verifies seats.
+// A shared clip has no room id and cannot reserve a seat.
+export const launchClip=launch?.startsWith('clip_')?launch.slice(5):null;
+
 export const invitedRoom=query.get('room') ||
   (launch?.startsWith('room_')?launch.slice(5):null);
 
@@ -44,7 +46,15 @@ export function inviteLink(id:string){
 }
 
 export function shareRoom(id:string){
-  const params=new URLSearchParams({url:inviteLink(id),text:t('♟ Play Funny Chess with me! I’m waiting at the board.')});
+  shareTelegram(inviteLink(id),t('♟ Play Funny Chess with me! I’m waiting at the board.'));
+}
+
+export function shareClip(code:string,move:string){
+  shareTelegram('https://t.me/FunnyChessGameBot?startapp=clip_'+encodeURIComponent(code),'♟ Funny Chess · '+move);
+}
+
+function shareTelegram(link:string,text:string){
+  const params=new URLSearchParams({url:link,text});
   const url='https://t.me/share/url?'+params;
   const app=window.Telegram?.WebApp;
   if(app?.openTelegramLink && app.isVersionAtLeast?.('6.1'))app.openTelegramLink(url);

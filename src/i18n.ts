@@ -15,6 +15,18 @@ function readLanguage():Language{
 export const language=typeof location==='undefined'?'en':readLanguage();
 
 const messages={
+  "Highlights":{"uk":"Найкращі моменти","ru":"Лучшие моменты"},
+  "Stop":{"uk":"Зупинити","ru":"Остановить"},
+  "Share in Telegram":{"uk":"Поділитися в Telegram","ru":"Поделиться в Telegram"},
+  "Share video":{"uk":"Поділитися відео","ru":"Поделиться видео"},
+  "Copy clip link":{"uk":"Копіювати посилання на момент","ru":"Копировать ссылку на момент"},
+  "Watch highlights":{"uk":"Дивитися моменти","ru":"Смотреть моменты"},
+  "Last game highlights":{"uk":"Моменти останньої партії","ru":"Моменты последней партии"},
+  "Back to result":{"uk":"До результату","ru":"К результату"},
+  "Video format":{"uk":"Формат відео","ru":"Формат видео"},
+  "Moment":{"uk":"Момент","ru":"Момент"},
+  "Move":{"uk":"Хід","ru":"Ход"},
+  "Download the video to share it.":{"uk":"Завантажте відео, щоб ним поділитися.","ru":"Скачайте видео, чтобы им поделиться."},
   "Queen • Seriously?":{"uk":"Ферзь • Серйозно?","ru":"Ферзь • Серьёзно?"},
   "Reactions vs AI":{"uk":"Реакції проти ШІ","ru":"Реакции против ИИ"},
   "Resume local game":{"uk":"Продовжити вдвох","ru":"Продолжить вдвоём"},
@@ -153,7 +165,8 @@ const messages={
   "This browser only supports playback.": {"uk":"У цьому браузері доступний лише перегляд.","ru":"В этом браузере доступен только просмотр."},
   "Recording…": {"uk":"Триває запис…","ru":"Идёт запись…"},
   "Playing…": {"uk":"Триває показ…","ru":"Идёт показ…"},
-  "Encoding MP4 ·": {"uk":"Створюємо MP4 ·","ru":"Создаём MP4 ·"},
+  "Preparing video ·":{"uk":"Готуємо відео ·","ru":"Готовим видео ·"},
+  "Finishing video…":{"uk":"Завершуємо запис…","ru":"Завершаем запись…"},
   "frames": {"uk":"кадрів","ru":"кадров"},
   "Frame export unavailable": {"uk":"Покадровий експорт недоступний","ru":"Покадровый экспорт недоступен"},
   "Recording in real time…": {"uk":"Запис у реальному часі…","ru":"Запись в реальном времени…"},

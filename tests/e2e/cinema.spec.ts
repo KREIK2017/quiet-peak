@@ -13,11 +13,15 @@ test('персональні сцени запускаються з меню, п
   await show.selectOption('shield');
   await expect(role).toHaveValue('q');
   await expect(role.locator('option[value="k"]')).toBeDisabled();
-  const scenes=['shield','whistle','charge','gallop','slap','judgement','judgement','disbelief','jump'];
-  for(const [i,scene] of scenes.entries()){
+  const scenes=[
+    ['shield','q'],['whistle','r'],['charge','n'],['gallop','b'],['slap','p'],
+    ['judgement','q'],['judgement','p'],['disbelief',null],['jump',null]
+  ] as const;
+  for(const [i,[scene,piece]] of scenes.entries()){
     await show.selectOption(scene);
     await cast.selectOption((i+(info.project.name==='mobile'?1:0))%2?'w':'b');
-    if(scene!=='jump')await role.selectOption(['q','r','n','b','p','q','p'][i]!);
+    if(piece)await role.selectOption(piece);
+    else await expect(role).toBeHidden();
     await watch.click();
     await expect(watch).toBeEnabled({timeout:16000});
     await expect(page.locator('.film-note')).toHaveText('Playback finished.');

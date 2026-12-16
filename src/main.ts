@@ -1,3 +1,4 @@
+import {archive,decodeClip,chooseCapture,type Reel} from './game/highlights';
 import {exposedQueen} from './game/reactions';
 import {t,bindLanguage,resultText} from './i18n';
 import '@fontsource-variable/inter';
@@ -5,7 +6,7 @@ import './styles.css';
 import {bindAccount} from './account';
 import {bindSnapshots} from './snapshot';
 import {glyph,icon,logo,volumeIcon} from './icons';
-import {invitedRoom,launchMode,startTelegram} from './telegram';
+import {invitedRoom,launchClip,launchMode,startTelegram} from './telegram';
 import {settingsButton,bindSettings} from './Settings';
 import { cinema } from './Cinema';
 import { titles,type Exit } from './game/episodes';
@@ -128,6 +129,7 @@ app.innerHTML = `
         <h2 id="result-title"></h2><p id="result-reason"></p>
         <div class="menu-buttons">
           <button class="primary" id="rematch">${t('Rematch')}</button>
+          <button hidden id="highlights">${glyph('film')}${t('Watch highlights')}</button>
           <button id="save-png" data-snapshot>${glyph('camera')}${t('Save screenshot as PNG')}</button>
           <button id="save-pgn">${glyph('download')}${t('Save moves as PGN')}</button>
           <button id="result-menu">${glyph('back')}${t('Back to menu')}</button>
@@ -159,6 +161,7 @@ let cameraMode = 0;
 let lastMove: [Square, Square] | null = null;
 
 const menu = byId('menu');
+scene.covered=()=>!menu.classList.contains('hidden');
 const promotion = byId('promotion');
 const resultModal = byId('result');
 const status = byId('turn-status');
@@ -188,6 +191,24 @@ function paintClocks(){
   }
 }
 
+const moments=byId<HTMLButtonElement>('highlights');
+let finished:Reel|undefined;
+function showResult(){
+  if(!finished){
+    finished=archive(game.chess.history({verbose:true}),game.notes,game.playerColor,game.theme);
+    moments.hidden=!finished.clips.length;
+  }
+  if(!scene.cinema)resultModal.classList.remove('hidden');
+}
+moments.onclick=()=>{
+  if(!finished?.clips.length||scene.cinema)return;
+  resultModal.classList.add('hidden');
+  openHighlights(finished,()=>{
+    resultModal.classList.remove('hidden');
+    moments.focus();
+  });
+};
+
 function renderMatch(){
   const s=room.state;
   if(!s)return;
@@ -205,11 +226,13 @@ function renderMatch(){
   again.textContent=s.rematch===s.color?t('Waiting for friend…'):s.rematch?t('Accept rematch'):t('Offer rematch');
   again.disabled=!room.online || s.rematch===s.color || pending || busy;
   document.querySelector('.opponent strong')!.textContent=!room.online?t('Connection lost'):s.connected?t('Friend online'):t('Friend offline');
+  // Don't start an export if our rematch offer could be accepted mid-clip.
+  moments.disabled=pending||s.rematch===s.color;
   if(s.end && !game.result()){
     const title=s.end.winner===null?t('Draw'):s.end.winner===s.color?t('Victory'):t('Defeat');
     byId('result-title').textContent=title;
     byId('result-reason').textContent=resultText(s.end.reason);
-    resultModal.classList.remove('hidden');
+    showResult();
     status.textContent=title;
   }
 }
@@ -262,9 +285,12 @@ async function screening(action:()=>Promise<void>,skippable=false){
 }
 
 async function present(move:Move,exitKind?:Exit){
-  if(!room.active)game.save();
+  if(!room.active){
+    if(move.captured)exitKind=chooseCapture(game.notes,game.chess.history().length,move);
+    game.save();
+  }
   await screening(async()=>{
-    if(move.captured){
+    if(move.captured && exitKind){
       const exit=await scene.animateCapture(move.from,move.to,move.color,move.isEnPassant(),exitKind);
       if(exit) showToast(titles[exit]);
     } else await scene.animateMove(move.from,move.to);
@@ -284,7 +310,7 @@ async function finishIfNeeded(): Promise<boolean> {
     await screening(()=>scene.playVictory(winner),true);
   }
   byId('result-title').textContent = outcomeTitle(outcome.title); byId('result-reason').textContent = `${resultText(outcome.reason)}. ${t('Moves:')} ${Math.ceil(game.chess.history().length / 2)}.`;
-  resultModal.classList.remove('hidden'); audio.play(game.chess.isCheckmate() ? 'check' : 'move'); renderUi();
+  showResult(); audio.play(game.chess.isCheckmate() ? 'check' : 'move'); renderUi();
   return true;
 }
 
@@ -305,6 +331,9 @@ async function applyMove(from: Square, to: Square, piece?: PieceSymbol): Promise
   if(!game.localPair && scene.fullScenes && scene.drama){
     const queen=exposedQueen(game.chess,move);
     if(queen){
+      const ply=game.chess.history().length;
+      game.notes[ply]={...game.notes[ply],queen};
+      game.save();
       renderUi();
       status.textContent=t('Queen • Seriously?');
       await screening(()=>scene.disbelief(queen),true);
@@ -328,7 +357,8 @@ async function maybeEngineMove(): Promise<void> {
   audio.play(move.captured ? 'capture' : game.chess.inCheck() ? 'check' : 'move'); game.save(); busy = false; game.phase = 'human'; renderUi(); await finishIfNeeded();
 }
 
-cinema(scene,audio,()=>{
+const openHighlights=cinema(scene,audio,()=>{
+  scene.setTheme(game.theme);
   scene.setPlayerColor(game.playerColor);
   scene.sync(game.chess);
   scene.setHighlights(null,[],lastMove);
@@ -356,6 +386,7 @@ scene.onSelect((square) => {
 });
 
 function localControls(){
+  finished=undefined;
   cameraMode=0;
   document.querySelector('.actions')!.classList.toggle('online-actions',game.localPair);
   byId('hint').hidden=game.localPair;
@@ -466,6 +497,8 @@ async function receive(state:RoomState){
   if(first){
     game.localPair=false;
     round=state.round;
+    finished=undefined;
+    game.notes={};
     lastMove=null;
     resultModal.classList.add('hidden');
     document.querySelector('.shell')!.classList.add('multiplayer');
@@ -486,14 +519,15 @@ async function receive(state:RoomState){
     resignDialog.close('cancel');
     promotion.classList.add('hidden');
     game.phase='finished';
-    selected=null;scene.setHighlights(null,[],lastMove);
+    selected=null;if(!scene.cinema)scene.setHighlights(null,[],lastMove);
   }
   if(!first && state.moves.length===count){renderUi();return;}
   selected=null;
   promotion.classList.add('hidden');
   busy=true;
   try{
-    for(const entry of state.moves.slice(count)){
+    for(const [i,entry] of state.moves.slice(count).entries()){
+      if(entry.exit)game.notes[count+i+1]={exit:entry.exit};
       const move=game.moveUci(entry.uci);
       if(!move)throw Error('Invalid room history');
       lastMove=[move.from,move.to];
@@ -521,7 +555,9 @@ startTelegram();
 bindLanguage();
 bindAccount();
 const episodeLink=new URLSearchParams(location.search).has('episode');
-if(!room.active && !invitedRoom && (episodeLink || launchMode==='cinema' || launchMode==='friend')){
+const sharedClip=decodeClip(new URLSearchParams(location.hash.slice(1)).get('clip')??launchClip??'');
+if(!room.active && !invitedRoom && sharedClip)openHighlights(sharedClip);
+else if(!room.active && !invitedRoom && (episodeLink || launchMode==='cinema' || launchMode==='friend')){
   const url=new URL(location.href);
   url.searchParams.delete('mode');
   url.searchParams.delete('episode');

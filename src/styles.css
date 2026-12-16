@@ -227,3 +227,19 @@ button.tool[aria-pressed=false] {color:#969696}
   .menu-heading {gap:6px}
   .menu-heading h2 {font-size:20px}
 }
+#clip-tools label {min-width:0}
+#clip-tools select {max-width:100%}
+#last-reel,#share-video,#telegram-clip {grid-column:1/-1}
+#download {overflow-wrap:anywhere}
+.panel.highlights {min-width:0}
+.panel.highlights h2 {font-size:16px}
+@media (max-width:345px), (max-height:620px) and (orientation:landscape) {
+  .panel.highlights h2 svg {display:none}
+}
+@media (max-width:760px) and (orientation:portrait), (max-width:540px) {
+  .panel.cinema {grid-template-columns:minmax(0,1fr) auto}
+  #clip-tools label {grid-column:1/-1}
+  #clip-tools label:last-child {grid-template-columns:1fr 45%;align-items:center}
+  #clip-tools label:first-child {font-size:0}
+  .cinema .film-note {overflow-wrap:anywhere}
+}

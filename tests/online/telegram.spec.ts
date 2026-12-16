@@ -9,7 +9,7 @@ test('Telegram передає запрошення до кімнати, але �
         openTelegramLink(url){document.body.dataset.share=url}
       }}`
     }));
-    await page.goto('/?tg=1');
+    await page.goto('/?tg=1&lang=uk');
     await expect(page.locator('body')).toHaveAttribute('data-ready','yes');
     await page.locator('#create-room').click();
     await expect(page.locator('#invite')).toBeVisible();
@@ -19,7 +19,7 @@ test('Telegram передає запрошення до кімнати, але �
     await page.locator('#share-telegram').click();
     const url=new URL((await page.locator('body').getAttribute('data-share'))!);
     expect(url.searchParams.get('url')).toBe(link);
-    await guest.goto(baseURL+'/?tgWebAppStartParam=room_'+id);
+    await guest.goto(baseURL+'/?lang=uk&tgWebAppStartParam=room_'+id);
     await guest.locator('#join-room').click();
     await expect(page.locator('.opponent strong')).toHaveText('Друг у грі');
     await expect(guest.locator('#turn-status')).toHaveText('Хід друга');

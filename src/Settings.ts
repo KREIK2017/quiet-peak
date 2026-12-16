@@ -49,6 +49,7 @@ export function bindSettings(scene:ChessScene,audio:GameAudio){
     dialog.querySelector('p')!.textContent=(reduced.matches?t('System motion reduction is active.')+' ':'')+t('Cinema always plays full scenes.');
   }
   function save(){
+    scene.invalidate();
     const {motion,finales,reactions}=scene;
     try{localStorage.setItem(key,JSON.stringify({motion,finales,reactions,drama:scene.drama,sound:audio.enabled}))}catch{}
     refresh();

@@ -4,7 +4,7 @@ test('експорт PNG з дошки, кінотеатру і після ма�
   test.setTimeout(120000);
   await page.emulateMedia({reducedMotion:'reduce'});
   const telegram=info.project.name==='mobile';
-  const url=telegram?'/?tg=1':'/';
+  const url=telegram?'/?tg=1&lang=uk':'/?lang=uk';
   await page.route('https://telegram.org/js/**',route=>route.fulfill({contentType:'application/javascript',body:''}));
   await page.goto(url);
   const png=async(selector:string,kind:string)=>{

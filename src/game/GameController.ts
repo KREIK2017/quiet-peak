@@ -1,4 +1,5 @@
 import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js';
+import {validNote,type Notes} from './highlights';
 
 export type Difficulty = 'student' | 'tactician' | 'master';
 export type GamePhase = 'human' | 'engine' | 'animating' | 'promotion' | 'finished';
@@ -8,6 +9,7 @@ export interface SavedGame {
   playerColor: Color;
   difficulty: Difficulty;
   moves: string[];
+  notes?:Notes;
   theme: 'sunset' | 'blue';
 }
 
@@ -17,6 +19,7 @@ const SAVE_KEY = 'quiet-peak-game-v1';
 
 export class GameController {
   localPair=false;
+  notes:Notes={};
   readonly chess = new Chess();
   playerColor: Color = 'w';
   difficulty: Difficulty = 'student';
@@ -25,6 +28,7 @@ export class GameController {
 
   newGame(color: Color, difficulty: Difficulty, localPair=false): void {
     this.localPair=localPair;
+    this.notes={};
     this.chess.reset();
     this.playerColor = color;
     this.difficulty = difficulty;
@@ -52,12 +56,13 @@ export class GameController {
   undoDecision(): number {
     const history = this.chess.history({ verbose: true }) as Move[];
     if (!history.length) return 0;
-    if(this.localPair){this.chess.undo();this.phase='human';this.save();return 1;}
+    if(this.localPair){delete this.notes[history.length];this.chess.undo();this.phase='human';this.save();return 1;}
     let undone = 0;
     const last = history.at(-1);
     if (last?.color !== this.playerColor) { this.chess.undo(); undone += 1; }
     const now = this.chess.history({ verbose: true }) as Move[];
     if (now.at(-1)?.color === this.playerColor) { this.chess.undo(); undone += 1; }
+    for(let i=0;i<undone;i++)delete this.notes[history.length-i];
     this.phase = this.isHumanTurn() ? 'human' : 'engine';
     this.save();
     return undone;
@@ -80,6 +85,7 @@ export class GameController {
       version: 1,
       playerColor: this.playerColor,
       difficulty: this.difficulty,
+      notes:this.notes,
       moves: (this.chess.history({ verbose: true }) as Move[]).map((m) => `${m.from}${m.to}${m.promotion ?? ''}`),
       theme: this.theme,
     };
@@ -92,7 +98,12 @@ export class GameController {
       const data = JSON.parse(localStorage.getItem(pair?SAVE_KEY+'-pair':SAVE_KEY) ?? '') as SavedGame;
       if (data.version !== 1 || !Array.isArray(data.moves)) return false;
       this.chess.reset();
-      for (const move of data.moves) if (!this.moveUci(move)) throw new Error('invalid saved move');
+      this.notes={};
+      for (const [i,uci] of data.moves.entries()){
+        const move=this.moveUci(uci);
+        if(!move)throw new Error('invalid saved move');
+        if(data.notes?.[i+1])this.notes[i+1]=validNote(move,data.notes[i+1]);
+      }
       this.localPair=pair;
       this.playerColor = data.playerColor;
       this.difficulty = data.difficulty;

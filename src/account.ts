@@ -2,7 +2,7 @@ import {t,language} from './i18n';
 import {inTelegram} from './telegram';
 
 type Profile={name:string;avatar:string};
-type Reply={profile?:Profile;nonce?:string;client_id?:number;resume?:boolean;created?:boolean;welcome?:boolean};
+type Reply={guestOnly?:boolean;profile?:Profile;nonce?:string;client_id?:number;resume?:boolean;created?:boolean;welcome?:boolean};
 
 export function bindAccount(){
   const panel=document.getElementById('account')!;
@@ -81,6 +81,7 @@ export function bindAccount(){
 
   async function setup(){
     let result=await request('status');
+    if(result.guestOnly)return;
     if(mini && result.resume && initData())result=await request('status',initData());
     if(result.profile)return showPlayer(result.profile);
     if(mini){
