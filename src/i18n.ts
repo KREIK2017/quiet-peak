@@ -15,6 +15,8 @@ function readLanguage():Language{
 export const language=typeof location==='undefined'?'en':readLanguage();
 
 const messages={
+  "Queen • Seriously?":{"uk":"Ферзь • Серйозно?","ru":"Ферзь • Серьёзно?"},
+  "Reactions vs AI":{"uk":"Реакції проти ШІ","ru":"Реакции против ИИ"},
   "Resume local game":{"uk":"Продовжити вдвох","ru":"Продолжить вдвоём"},
   "Settings":{"uk":"Налаштування","ru":"Настройки"},
   "Animations":{"uk":"Анімації","ru":"Анимации"},

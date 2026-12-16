@@ -13,7 +13,7 @@ test('персональні сцени запускаються з меню, п
   await show.selectOption('shield');
   await expect(role).toHaveValue('q');
   await expect(role.locator('option[value="k"]')).toBeDisabled();
-  const scenes=['shield','whistle','charge','gallop','slap','judgement','judgement','jump'];
+  const scenes=['shield','whistle','charge','gallop','slap','judgement','judgement','disbelief','jump'];
   for(const [i,scene] of scenes.entries()){
     await show.selectOption(scene);
     await cast.selectOption((i+(info.project.name==='mobile'?1:0))%2?'w':'b');
@@ -38,7 +38,7 @@ test('Кінотеатр записує сцену без зміни парті�
   await page.locator('#menu-button').click();
   const saved=await page.evaluate(()=>JSON.stringify(localStorage));
   await page.locator('#cinema').click();
-  await expect(page.locator('#show option')).toHaveCount(20);
+  await expect(page.locator('#show option')).toHaveCount(21);
   await page.locator('#show').selectOption('pistol');
   await expect(page.locator('#cast')).toHaveValue('b');
   await page.locator('#show').selectOption('ufo');

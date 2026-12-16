@@ -82,7 +82,7 @@ export function facing(x:number,z:number){
   return Math.atan2(-x,-z);
 }
 
-export type Mood='idle'|'check'|'alert'|'happy'|'sleep'|'shock'|'wonder'|'wink'|'brace'|'down'|'awe';
+export type Mood='idle'|'check'|'alert'|'happy'|'sleep'|'shock'|'wonder'|'wink'|'brace'|'down'|'awe'|'judge'|'yawn'|'wary';
 export const facePoint={p:[.637,.186],n:[.927,.157],b:[.596,.148],q:[.714,.158],k:[.765,.164],r:[.51,.207]} as const;
 // Half width of the carving at eye level, measured before the board scale.
 export const faceRadius={p:.211,r:.218,b:.147,n:.152,q:.167,k:.178} as const;
@@ -118,38 +118,40 @@ export function expression(g:T.Group,type:PieceSymbol,seed:number){
   mouth.position.set(0,horse?-.253:-.094,horse?.339:.037);
   if(horse)mouth.rotation.x=.32;
   const smile=attach(mouth,new T.TorusGeometry(.051,.012,5,12,Math.PI),pupil);
+  if(g.userData.color==='b')smile.material=trim;
   const gasp=attach(mouth,new T.RingGeometry(.012,.036,10),pupil);
   const breath=attach(mouth,new T.CircleGeometry(.046,14),pupil);
   const lip=attach(mouth,new T.RingGeometry(.044,.051,14),new T.MeshBasicMaterial({color:0xd19c82}),0,0,.002);
   const tongue=attach(mouth,new T.CircleGeometry(.022,10),new T.MeshBasicMaterial({color:0xb45658}),0,-.021,.003);
   tongue.scale.set(1.15,.42,1);
   face.traverse(o=>{if(o instanceof T.Mesh)o.castShadow=false});
-  return (time:number,mood:Mood)=>{
+  return (time:number,mood:Mood,gaze=0)=>{
     const phase=time+seed*3.71;
-    const blink=Math.pow(Math.max(0,Math.cos(phase*1.72)),220);
+    const judging=mood==='judge',yawn=mood==='yawn',wary=mood==='wary';
+    const blink=!time?0:Math.pow(Math.max(0,Math.cos(phase*1.72)),220);
     const fear=mood==='check'||mood==='shock', joy=mood==='happy'||mood==='wink';
     const awe=mood==='awe',wide=awe||fear||mood==='wonder'||mood==='down';
     for(const {eye,iris,brow,lid,shine,color,tear,s} of eyes){
       const shut=mood==='sleep'||mood==='brace'||(mood==='wink'&&s===1);
       const open=awe?1.19+.04*Math.sin(phase*6):shut?0:mood==='wink'?1:
-        Math.max(0,(wide?1.22:joy?.84:1)-blink);
+        Math.max(0,(judging?(s===1?.59:.84):yawn?.16:wary?.88:wide?1.22:joy?.84:1)-blink);
       lid.visible=open<.24;
       lid.rotation.z=mood==='sleep'?Math.PI:mood==='brace'?s*.31:0;
       eye.visible=iris.visible=!lid.visible;
       eye.scale.y=open;iris.scale.y=open;
-      iris.position.x=awe?-.01*s:horse?-s*.018:.014*Math.sin(phase*2.35);
-      iris.position.y=awe?.039+.002*Math.sin(phase*18):shut?0:mood==='down'?-.023:wide?.022:0;
+      iris.position.x=judging?-.006*s:wary||mood==='check'?gaze*.026:awe?-.01*s:horse?-s*.018:.014*Math.sin(phase*2.35);
+      iris.position.y=judging?.008:awe?.039+.002*Math.sin(phase*18):shut?0:mood==='down'?-.023:wide?.022:0;
       shine.visible=color.visible=tear.visible=awe;
-      brow.rotation.z=s*(awe?-.32:fear?-.47:mood==='alert'||mood==='brace'?.38:.05*Math.sin(phase));
-      brow.position.y=awe?.119+.003*Math.cos(phase*16):wide?.115:shut?.067:.093;
+      brow.rotation.z=judging?(s===1?.36:.17):wary?-.31*s:s*(awe?-.32:fear?-.47:mood==='alert'||mood==='brace'?.38:.05*Math.sin(phase));
+      brow.position.y=judging?(s===1?.063:.091):awe?.119+.003*Math.cos(phase*16):wide?.115:shut?.067:.093;
     }
-    smile.visible=!wide;
-    smile.rotation.z=mood==='brace'||mood==='sleep'?0:Math.PI;
-    smile.scale.y=joy?.85:.29;
+    smile.visible=!wide&&!yawn;
+    smile.rotation.z=judging||wary||mood==='brace'||mood==='sleep'?0:Math.PI;
+    smile.scale.y=judging?.52:joy?.85:.29;
     gasp.visible=wide&&!awe;
     gasp.scale.setScalar(fear?1:.64);
-    breath.visible=lip.visible=tongue.visible=awe;
-    breath.scale.set(1.37,.79+.09*Math.sin(phase*7),1);
+    breath.visible=lip.visible=tongue.visible=awe||yawn;
+    breath.scale.set(yawn?.76:1.37,yawn?1.04:.79+.09*Math.sin(phase*7),1);
     lip.scale.copy(breath.scale);
     mouth.position.y=(horse?-.253:-.094)-(awe?.013:0);
   };

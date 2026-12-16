@@ -14,6 +14,7 @@ export function bindSettings(scene:ChessScene,audio:GameAudio){
     if(typeof saved.motion==='string' && Object.hasOwn(modes,saved.motion))scene.motion=saved.motion;
     scene.finales=saved.finales!==false;
     scene.reactions=saved.reactions!==false;
+    scene.drama=saved.drama!==false;
     audio.enabled=saved.sound!==false;
   }catch{ /* Browser storage is optional. */ }
   const dialog=document.createElement('dialog');
@@ -24,6 +25,7 @@ export function bindSettings(scene:ChessScene,audio:GameAudio){
     <label>${t('Animations')}<select id="motion">${Object.entries(modes).map(([v,name])=>`<option value="${v}">${name}</option>`).join('')}</select></label>
     <label>${t('Final scenes')}<input type="checkbox" id="finales"></label>
     <label>${t('Idle reactions')}<input type="checkbox" id="reactions"></label>
+    <label>${t('Reactions vs AI')}<input type="checkbox" id="drama"></label>
     <label>${t('Sound')}<input type="checkbox" id="effects-sound"></label>
     <p>${t('Cinema always plays full scenes.')}</p>
     <form method="dialog"><button class="primary">${t('Close')}</button></form>`;
@@ -31,6 +33,7 @@ export function bindSettings(scene:ChessScene,audio:GameAudio){
   const motion=dialog.querySelector('select')!;
   const finales=dialog.querySelector<HTMLInputElement>('#finales')!;
   const reactions=dialog.querySelector<HTMLInputElement>('#reactions')!;
+  const drama=dialog.querySelector<HTMLInputElement>('#drama')!;
   const sound=dialog.querySelector<HTMLInputElement>('#effects-sound')!;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   function refresh(){
@@ -40,18 +43,21 @@ export function bindSettings(scene:ChessScene,audio:GameAudio){
     finales.checked=!finales.disabled && scene.finales;
     reactions.disabled=scene.motionOff;
     reactions.checked=!reactions.disabled && scene.reactions;
+    drama.disabled=scene.motionOff;
+    drama.checked=!drama.disabled && scene.drama;
     sound.checked=audio.enabled;
     dialog.querySelector('p')!.textContent=(reduced.matches?t('System motion reduction is active.')+' ':'')+t('Cinema always plays full scenes.');
   }
   function save(){
     const {motion,finales,reactions}=scene;
-    try{localStorage.setItem(key,JSON.stringify({motion,finales,reactions,sound:audio.enabled}))}catch{}
+    try{localStorage.setItem(key,JSON.stringify({motion,finales,reactions,drama:scene.drama,sound:audio.enabled}))}catch{}
     refresh();
   }
   reduced.addEventListener('change',refresh);
   motion.onchange=()=>{scene.motion=motion.value as keyof typeof modes;save()};
   finales.onchange=()=>{scene.finales=finales.checked;save()};
   reactions.onchange=()=>{scene.reactions=reactions.checked;save()};
+  drama.onchange=()=>{scene.drama=drama.checked;save()};
   sound.onchange=()=>document.getElementById('sound')!.click();
   document.querySelectorAll<HTMLButtonElement>('.preferences').forEach(b=>b.onclick=()=>{
     refresh();dialog.showModal();

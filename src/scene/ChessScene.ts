@@ -1,3 +1,4 @@
+import {idleBeat} from '../game/reactions';
 import {t} from '../i18n';
 import * as THREE from 'three';
 import {walnut} from './Frame';
@@ -34,11 +35,15 @@ export class ChessScene {
   private readonly actors=new Map<THREE.Group,ReturnType<typeof expression>>();
   private readonly pool=new Map<string,THREE.Group[]>();
   private idle=0;
+  private positionSince=0;
   private celebration=0;
   private checked:Square|null=null;
   cinema=false;
   motion:'full'|'fast'|'moves'|'off'='full';
   reactions=true;
+  drama=true;
+  private danger=new Map<Square,number>();
+  private checkFrom=0;
   finales=true;
   private skipping=false;
   get motionOff(){return !this.cinema && (this.motion==='off'||this.reduced.matches)}
@@ -174,7 +179,8 @@ export class ChessScene {
     }
     this.pieces.clear();
     this.checked=null;
-    this.idle=performance.now();
+    this.danger.clear();
+    this.positionSince=this.idle=performance.now();
     const inCheck=game.inCheck();
     for (let file = 0; file < 8; file += 1) {
       for (let rank = 1; rank <= 8; rank += 1) {
@@ -186,7 +192,11 @@ export class ChessScene {
         if(!this.actors.has(model))this.actors.set(model,expression(model,piece.type,file+rank*8));
         model.scale.setScalar(.92);model.visible=true;model.userData.key=key;
         model.userData.mood=null;
-        if(inCheck && piece.type==='k' && piece.color===game.turn())this.checked=square;
+        if(inCheck && piece.type==='k' && piece.color===game.turn()){
+          this.checked=square;
+          const source=game.attackers(square,piece.color==='w'?'b':'w')[0];
+          if(source)this.checkFrom=this.bearing(square,source);
+        }
         const { x, z } = squareToWorld(square);
         model.position.set(x, 0.11, z);
         model.rotation.set(0,facing(x,z),0,'XYZ');
@@ -199,23 +209,160 @@ export class ChessScene {
 
   private createPiece(type:PieceSymbol,color:Color){return figure(type,color);}
 
+  private bearing(square:Square,other:Square){
+    const a=squareToWorld(square),b=squareToWorld(other);
+    return Math.atan2(b.x-a.x,b.z-a.z);
+  }
+
+  noticeThreats(game:Chess){
+    if(!this.drama||this.motionOff)return;
+    const us=game.turn(),them=us==='w'?'b':'w';
+    for(const [sq,p] of this.pieces){
+      if(p.userData.color!==us||p.userData.type==='k')continue;
+      const attacker=game.attackers(sq,them)[0];
+      if(attacker)this.danger.set(sq,this.bearing(sq,attacker));
+    }
+  }
+
   private emote(now:number){
-    const time=this.motionOff || (!this.reactions&&!this.filming&&!this.cinema)?0:now/1000;
+    const board=!this.filming&&!this.advance&&!this.cinema&&!this.frameWriter;
+    const elapsed=(now-this.positionSince)/1000;
+    const waiting=(now-this.idle)/1000;
+    const time=this.motionOff || (board&&!this.reactions)?0:now/1000;
+    let index=0;
+    const count=this.pieces.size;
     for(const [sq,p] of this.pieces){
       if(!p.parent||!p.visible)continue;
-      const mood:Mood=!time&&!this.cinema&&!this.filming?'idle':p.userData.mood??(this.checked===sq?'check':this.selected===sq?'alert':
-        this.legal.has(sq)?'shock':this.lastMove?.[1]===sq&&now<this.celebration?'happy':
-        now-this.idle>15000&&p.userData.type==='p'?'sleep':'idle');
-      this.actors.get(p)?.(time,mood);
-      if(!this.filming&&!this.advance&&!this.still&&!this.stillDuel&&!this.frameWriter){
-        p.rotation.z=mood==='check'?.055*Math.sin(time*34):mood==='sleep'?.105*Math.sin(time*2):0;
-        p.position.y=.11+(mood==='happy'&&time?.106*Math.abs(Math.sin((this.celebration-now)*.009)):0);
+      const slot=index++;
+      const actor=this.actors.get(p);
+      if(!board){actor?.(time,p.userData.mood??'idle');continue;}
+      const base=facing(p.position.x,p.position.z);
+      let yaw=base,lean=0,roll=0,gaze=0,lift=0;
+      let mood:Mood='idle';
+      const danger=this.drama&&!this.motionOff?this.danger.get(sq):undefined;
+      const beat=time?idleBeat(waiting,slot,count):0;
+      if(this.checked===sq&&time){
+        mood='check';
+        const scan=Math.sin(elapsed*6)*.38;
+        gaze=Math.sin(elapsed*6+.68);
+        yaw=shortTurn(base,this.checkFrom,THREE.MathUtils.smoothstep(elapsed,0,.35))+scan;
+        roll=.04*Math.sin(elapsed*24);
+      }else if(this.selected===sq)mood='alert';
+      else if(this.legal.has(sq))mood='shock';
+      else if(danger!==undefined&&elapsed<2.8){
+        mood='wary';
+        const turn=THREE.MathUtils.smoothstep(elapsed,.12,.66)*(1-THREE.MathUtils.smoothstep(elapsed,2,2.8));
+        yaw=shortTurn(base,danger,turn);
+        gaze=Math.sin(danger-yaw)*Math.min(1,elapsed*9);
+        lean=-.084*turn;
+      }else if(time&&this.lastMove?.[1]===sq&&now<this.celebration){
+        mood='happy';lift=.084*Math.abs(Math.sin((this.celebration-now)*.009));
+      }else if(beat>0){
+        const type=p.userData.type;
+        if(type==='n'){lean=beat*(.14+.07*Math.sin(waiting*13));}
+        else if(type==='p'){lean=-beat*.15;if(beat>.25)mood='yawn';}
+        else if(type==='r'||type==='b'){yaw+=beat*(slot%2?-.69:.69);roll=.06*beat;}
+        else{lean=beat*.16;if(beat>.4)mood='sleep';}
+      }
+      actor?.(time,mood,gaze);
+      p.rotation.set(lean,yaw,roll,'YXZ');
+      p.position.y=.11+lift+Math.abs(lean)*.22;
+    }
+  }
+
+  async disbelief(square:Square,play=true){
+    const queen=this.pieces.get(square);
+    if(!queen||(!this.cinema&&(!this.fullScenes||!this.drama)))return;
+    const origin=queen.position.clone(),original=queen.rotation.clone();
+    const center=origin.clone().add(new THREE.Vector3(0,.66,0));
+    const axis=this.direction().setY(.33).normalize();
+    const offset=axis.clone().multiplyScalar(Math.max(2.42,1.63/this.camera.aspect));
+    const front=Math.atan2(axis.x,axis.z);
+    const start=this.cinema?front-1.28:original.y;
+    const blockers=new Map<THREE.Group,number>();
+    for(const piece of this.pieces.values()){
+      const delta=piece.position.clone().sub(origin);
+      const depth=delta.x*axis.x+delta.z*axis.z;
+      const side=Math.abs(delta.x*axis.z-delta.z*axis.x);
+      if(depth>.2&&depth<offset.length()+.5&&side<.72)blockers.set(piece,piece.position.y);
+    }
+    const clear=(amount:number)=>blockers.forEach((y,piece)=>{piece.position.y=y-1.65*amount});
+    const neighbor=[...this.pieces.values()].find(p=>p.userData.type==='p' &&
+      p.userData.color===queen.userData.color && !blockers.has(p) && p.position.distanceTo(origin)<1.45);
+    const plate=neighbor?.getObjectByName('shield');
+    const rest=plate && neighbor?{
+      position:plate.position.clone(),rotation:plate.rotation.clone(),yaw:neighbor.rotation.y
+    }:undefined;
+    const witness=(amount:number,cover:number)=>{
+      if(!neighbor||!plate||!rest)return;
+      const glance=this.bearing(neighbor.userData.square,square);
+      const yaw=shortTurn(front,glance,.34);
+      neighbor.rotation.y=shortTurn(rest.yaw,yaw,amount);
+      neighbor.userData.mood=cover>.6?'brace':amount>.1?'shock':null;
+      plate.position.copy(rest.position);
+      plate.position.x-=.167*cover;
+      plate.position.y+=.326*cover;
+      plate.position.z+=.116*cover+.084*Math.sin(cover*Math.PI);
+      plate.rotation.copy(rest.rotation);
+      plate.rotation.y-=.46*cover;
+      plate.rotation.z+=.17*cover;
+    };
+    const pose=(t:number)=>{
+      witness(THREE.MathUtils.smoothstep(t,0,.24),THREE.MathUtils.smoothstep(t,.39,.57));
+      const turn=THREE.MathUtils.smoothstep(t,.12,.48);
+      const sigh=THREE.MathUtils.smoothstep(t,.64,.78);
+      const shake=Math.sin((t-.72)*31)*Math.sin(Math.PI*THREE.MathUtils.clamp((t-.72)/.28,0,1));
+      queen.rotation.set(-.19*turn+.14*sigh,shortTurn(start,front,turn)+.115*shake,-.075*turn,'YXZ');
+      queen.position.y=origin.y+.049*turn-.031*sigh;
+      queen.userData.mood=t<.18?'shock':t<.29?'brace':t<.66?'judge':t<.74?'sleep':'judge';
+    };
+    if(this.cinema){
+      this.controls.minDistance=1;
+      this.controls.minPolarAngle=.14;
+      this.controls.maxPolarAngle=1.6;
+      this.controls.target.copy(center);
+      this.view(center,offset);
+      this.controls.update();
+      pose(play?0:.58);
+      if(!play){this.stillDuel=()=>witness(0,0);return;}
+    }
+    try{
+      await this.film(async()=>{
+        const zoom=this.dolly(this.controls.target,center,center.clone().add(offset));
+        await this.tween(this.cinema?2850:2170,t=>{
+          const u=THREE.MathUtils.smoothstep(t,0,.34);
+          clear(THREE.MathUtils.smoothstep(t,.04,.24));
+          zoom(u);
+          pose(t);
+        },[[.05,'pop'],[.668,'sigh']]);
+      },u=>{
+        clear(1-u);
+        witness(1-u,1-u);
+        queen.rotation.y=shortTurn(front,original.y,u);
+        queen.rotation.x=-.05*(1-u);
+        queen.rotation.z=-.075*(1-u);
+        queen.position.y=origin.y+.018*(1-u);
+      },center);
+    }finally{
+      clear(0);
+      witness(0,0);
+      if(!this.cinema){
+        queen.rotation.copy(original);
+        queen.position.copy(origin);
+        queen.userData.mood=null;
       }
     }
   }
 
-  preview(kind:Exit|'court'|'throne'|'move'|'jump'|'emotions',color:Color,piece:PieceSymbol,play=true){
+  preview(kind:Exit|'disbelief'|'court'|'throne'|'move'|'jump'|'emotions',color:Color,piece:PieceSymbol,play=true){
     const demo=new Chess();
+    if(kind==='disbelief'){
+      demo.clear();
+      demo.put({type:'q',color},'e4');
+      demo.put({type:'p',color},color==='w'?'d4':'f4');
+      this.sync(demo);this.setHighlights(null,[],null);
+      return this.disbelief('e4',play);
+    }
     const jumpEnd:Square=color==='w'?'f6':'f2';
     const hero=(Object.keys(signatures) as PieceSymbol[]).find(key=>signatures[key]===kind);
     const from:Square=kind==='gallop'?(color==='w'?'d3':'d7'):

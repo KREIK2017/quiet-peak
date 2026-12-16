@@ -1,3 +1,4 @@
+import {exposedQueen} from './game/reactions';
 import {t,bindLanguage,resultText} from './i18n';
 import '@fontsource-variable/inter';
 import './styles.css';
@@ -301,6 +302,14 @@ async function applyMove(from: Square, to: Square, piece?: PieceSymbol): Promise
   const move = game.move(from, to, piece); if (!move) { showToast(t('Illegal move')); return; }
   busy = true; game.phase = 'animating'; selected = null; scene.setHighlights(null, []);
   await present(move);
+  if(!game.localPair && scene.fullScenes && scene.drama){
+    const queen=exposedQueen(game.chess,move);
+    if(queen){
+      renderUi();
+      status.textContent=t('Queen • Seriously?');
+      await screening(()=>scene.disbelief(queen),true);
+    }
+  }
   audio.play(move.captured ? 'capture' : game.chess.inCheck() ? 'check' : 'move'); game.save(); busy = false; renderUi();
   announcer.textContent = `${move.san}. ${game.chess.inCheck() ? t('Check.') : ''}`;
   if (!(await finishIfNeeded())) await maybeEngineMove();
@@ -315,6 +324,7 @@ async function maybeEngineMove(): Promise<void> {
   if (!move) { busy = false; showToast(t('The engine returned an illegal move')); return; }
   game.phase = 'animating';
   await present(move);
+  if(!game.result())scene.noticeThreats(game.chess);
   audio.play(move.captured ? 'capture' : game.chess.inCheck() ? 'check' : 'move'); game.save(); busy = false; game.phase = 'human'; renderUi(); await finishIfNeeded();
 }
 
@@ -510,11 +520,13 @@ scene.sync(game.chess); renderUi();
 startTelegram();
 bindLanguage();
 bindAccount();
-if(!room.active && (launchMode==='cinema' || launchMode==='friend')){
+const episodeLink=new URLSearchParams(location.search).has('episode');
+if(!room.active && !invitedRoom && (episodeLink || launchMode==='cinema' || launchMode==='friend')){
   const url=new URL(location.href);
   url.searchParams.delete('mode');
+  url.searchParams.delete('episode');
   history.replaceState(history.state,'',url);
-  if(launchMode==='cinema')byId('cinema').click();
+  if(episodeLink||launchMode==='cinema')byId('cinema').click();
   else {
     const back=byId('friend-back');
     const create=byId('create-room');

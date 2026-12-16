@@ -5,7 +5,7 @@ import type { GameAudio } from './audio/GameAudio';
 import type { ChessScene } from './scene/ChessScene';
 import { titles } from './scene/Acts';
 
-const shows={...titles,court:t('Court • King behind bars'),throne:t('Throne • Air taxi'),emotions:t('Expressions • Seven moods'),move:t('Pawn • First step'),jump:t('Knight • The leap')};
+const shows={...titles,disbelief:t('Queen • Seriously?'),court:t('Court • King behind bars'),throne:t('Throne • Air taxi'),emotions:t('Expressions • Seven moods'),move:t('Pawn • First step'),jump:t('Knight • The leap')};
 type Show=keyof typeof shows;
 function capture(canvas:HTMLCanvasElement,audio:GameAudio){
   const stream=canvas.captureStream(30);
@@ -59,6 +59,8 @@ export function cinema(scene:ChessScene,audio:GameAudio,restore:()=>void){
   shell.append(panel);
   const get=<T extends HTMLElement>(id:string)=>panel.querySelector<T>('#'+id)!;
   const show=get<HTMLSelectElement>('show'),cast=get<HTMLSelectElement>('cast'),role=get<HTMLSelectElement>('role');
+  const episode=new URLSearchParams(location.search).get('episode');
+  if(episode&&Object.hasOwn(shows,episode))show.value=episode;
   const king=new Option(t('King'),'k');
   role.add(king);
   const watch=get<HTMLButtonElement>('watch'),record=get<HTMLButtonElement>('record');
