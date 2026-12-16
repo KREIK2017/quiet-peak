@@ -3,7 +3,7 @@ import {telegramWebhook} from './telegram.ts';
 import {accountRequest,accountId,deliverWelcome} from './accounts.js';
 export {Player} from './accounts.js';
 import { Chess } from 'chess.js';
-import { fresh, play, side, timeout } from '../src/game/Match.ts';
+import { endViewing, fresh, play, side, timeout } from '../src/game/Match.ts';
 
 const day = 86400000;
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
@@ -117,6 +117,13 @@ export class ChessRoom extends DurableObject {
     let input;
     try{input=JSON.parse(raw);}catch{return socket.close(1008,'invalid');}
     const {seats,round}=this.room;
+    if(input?.action==='viewed'){
+      if(endViewing(this.room,side(socket.deserializeAttachment(),round),input.round,input.ply,Date.now())){
+        this.persist();
+        this.broadcast();
+      }
+      return;
+    }
     if(!seats.w || !seats.b || !play(this.room,this.chess,side(socket.deserializeAttachment(),round),input,Date.now())){
       socket.send('invalid');return;
     }

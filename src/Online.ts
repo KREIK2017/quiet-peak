@@ -31,7 +31,7 @@ export class Online {
   state?:RoomState;
 
   constructor(private update:(snapshot:RoomState)=>Promise<void>,private render:()=>void,
-    private notify:(message:string)=>void){
+    private notify:(message:string)=>void,private catchUp:()=>void){
     const resume=document.getElementById('resume-room')!;
     try{
       const last=localStorage.getItem(recent);
@@ -135,6 +135,8 @@ export class Online {
       if(e.data==='invalid'){this.notify(t('Move rejected. Updating position…'));ws.close();return;}
       this.retries=0;
       const snapshot:RoomState=JSON.parse(e.data);
+      // A fast opponent may reply while our previous close-up is still playing.
+      if(this.state && (snapshot.moves.length>this.state.moves.length || snapshot.end))this.catchUp();
       const syncedAt=performance.now();
       this.queue=this.queue.then(async()=>{
         if(this.socket!==ws || ws.readyState!==WebSocket.OPEN)return;
@@ -166,7 +168,7 @@ export class Online {
     const s=this.state;
     return s?remaining(s,color,s.now+performance.now()-this.syncedAt):0;
   }
-  send(uci?:string,action?:Action){
+  send(uci?:string,action?:Action|'viewed'){
     if(!this.online || !this.state?.ready || this.socket?.readyState!==WebSocket.OPEN)return false;
     this.socket.send(JSON.stringify({round:this.state.round,ply:this.state.moves.length,uci,action}));
     return true;

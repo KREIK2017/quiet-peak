@@ -22,10 +22,9 @@ export class ChessEngine {
         const timeout = window.setTimeout(() => reject(new Error('engine timeout')), 8000);
         worker.addEventListener('message', (event) => {
           if (String(event.data).includes('uciok')) {
-            clearTimeout(timeout);
             worker.postMessage('isready');
           }
-          if (String(event.data).includes('readyok')) resolve();
+          if (String(event.data).includes('readyok')) {clearTimeout(timeout);resolve();}
         });
         worker.addEventListener('error', () => reject(new Error('engine load failed')), { once: true });
         worker.postMessage('uci');
@@ -49,6 +48,8 @@ export class ChessEngine {
       const worker = this.worker!;
       const timeout = window.setTimeout(() => {
         cleanup();
+        worker.terminate();
+        this.worker=null;
         this.mode = 'reserve';
         resolve(this.reserveMove(fen, difficulty));
       }, settings.time + 6000);

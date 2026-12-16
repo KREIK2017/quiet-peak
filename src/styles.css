@@ -202,3 +202,24 @@ button.tool[aria-pressed=false] {color:#969696}
   #leave {grid-column:2;grid-row:4;margin:0}
 }
 
+#skip-scene {position:absolute;grid-area:1/1;right:14px;bottom:14px;z-index:13;background:#161616ed;border-color:#555;font-size:13px}
+.preferences-panel {background:#121212;width:min(390px,calc(100% - 24px));max-height:90dvh}
+.preferences-panel label {display:flex;align-items:center;justify-content:space-between;font-size:14px;min-height:50px;border-bottom:1px solid var(--line);gap:8px}
+.preferences-panel select {width:50%;font-size:13px}
+.preferences-panel input {appearance:none;cursor:pointer;margin:0;width:36px;height:20px;border-radius:12px;background:#393939;padding:2px;border:0}
+.preferences-panel input::before {content:"";display:block;width:16px;height:16px;border-radius:50%;background:#ddd}
+.preferences-panel input:checked {background:var(--accent)}
+.preferences-panel input:checked::before {transform:translateX(16px);background:#181818}
+.preferences-panel label:has(:disabled) {opacity:.55}
+.preferences-panel p {line-height:1.55;color:#aaa}
+.menu-heading .preferences {margin-left:-7px}
+.game-panel h1 {font-size:17px}
+@media (max-width:760px) and (orientation:portrait), (max-width:540px) {
+  .game-panel {grid-template-columns:minmax(0,1fr) repeat(4,34px)}
+  .game-panel .preferences {grid-row:1;grid-column:5}
+  #menu-button {font-size:12px}
+}
+@media (max-width:360px) {
+  .menu-heading {gap:6px}
+  .menu-heading h2 {font-size:20px}
+}

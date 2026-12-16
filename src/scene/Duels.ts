@@ -1,3 +1,4 @@
+import {cutAt,duelMs} from '../game/timing';
 import * as T from 'three';
 import type {PieceSymbol} from 'chess.js';
 import type {Signature} from '../game/episodes';
@@ -32,7 +33,7 @@ function shieldBash({stage,actor,target,white,continues}:Cast):Performance{
   const glint=attach(hand,carved(star(4,.25),.01,.003),paint(0xffe6a3),0,.511,.11);
   const impact=burst(stage),puff=dust(stage),rebound=dust(stage,6);
   const height=pieceHeight[target.userData.type as PieceSymbol]*target.scale.y;
-  return {duration:2220,sample:.394,cues:[[.077,'step'],[.139,'clang'],[.293,'draw'],[.44,'swing'],[.529,'bonk'],[.644,'pop'],[.836,'step'],[.875,'step'],[.996,'step']],
+  return {duration:duelMs.shield,sample:.394,cues:[[.077,'step'],[.139,'clang'],[.293,'draw'],[.44,'swing'],[.529,'bonk'],[.644,'pop'],[.836,'step'],[.875,'step'],[.996,'step']],
     pose(t){
       const cover=ease(t,0,.147)*(1-ease(t,.218,.36)),wind=ease(t,.217,.364)*(1-ease(t,.416,.504));
       const swing=ease(t,.432,.552),recoil=pulse(t,.528,.646);
@@ -89,7 +90,7 @@ function royalSlap({stage,actor,target,white,face,continues}:Cast):Performance{
   const cheek=faceRadius[opponent]*target.scale.x;
   // The knight's long head puts its cheek forward of the base centre.
   const wristAtContact=cheek+(opponent==='n'?.263:.287);
-  return {duration:2810,sample:.348,cues:[[.107,'draw'],[.297,'check'],[.438,'swing'],[.5,'slap'],[.607,'chime'],[.728,'fall'],[.99,'step']],
+  return {duration:duelMs.slap,sample:.348,cues:[[.107,'draw'],[.297,'check'],[.438,'swing'],[.5,'slap'],[.607,'chime'],[.728,'fall'],[.99,'step']],
     pose(t){
       const lift=ease(t,.03,.184),back=pulse(t,.202,.481),flick=ease(t,.441,.52);
       const open=lift*(1-ease(t,.728,.828)),spin=phase(t,.509,.769);
@@ -145,7 +146,7 @@ function whistleChase({stage,actor,target,white}:Cast):Performance{
   });
   const puff=dust(stage),second=dust(stage);
   const chase=boots(stage,white),flee=boots(stage,!white);
-  return {duration:2930,sample:.287,cues:[[.138,'cuffs'],[.211,'referee'],[.34,'referee'],[.47,'pop'],[.54,'step'],[.588,'step'],[.65,'step'],[.72,'step'],[.788,'step'],[.852,'step'],[.976,'step']],
+  return {duration:duelMs.whistle,sample:.287,cues:[[.138,'cuffs'],[.211,'referee'],[.34,'referee'],[.47,'pop'],[.54,'step'],[.588,'step'],[.65,'step'],[.72,'step'],[.788,'step'],[.852,'step'],[.976,'step']],
     pose(t){
       const ready=ease(t,.02,.187)*(1-ease(t,.398,.531));
       const blow=pulse(t,.21,.31)+pulse(t,.339,.451);
@@ -201,7 +202,7 @@ function bullRush({stage,actor,target,white,face}:Cast):Performance{
     const mesh=attach(stage,new T.IcosahedronGeometry(.052,0),smoke);
     mesh.castShadow=false;return {mesh,smoke};
   });
-  return {duration:2490,sample:.373,cues:[[.048,'clang'],[.16,'step'],[.219,'snort'],[.26,'step'],[.364,'step'],[.435,'swing'],[.523,'slam'],[.55,'bonk'],[.808,'step'],[.926,'step']],
+  return {duration:duelMs.charge,sample:.373,cues:[[.048,'clang'],[.16,'step'],[.219,'snort'],[.26,'step'],[.364,'step'],[.435,'swing'],[.523,'slam'],[.55,'bonk'],[.808,'step'],[.926,'step']],
     pose(t){
       const draw=ease(t,0,.147)*(1-ease(t,.719,.901));
       const wind=ease(t,.038,.238)*(1-ease(t,.4,.52));
@@ -240,7 +241,7 @@ function bullRush({stage,actor,target,white,face}:Cast):Performance{
 function ride({stage,actor,target,white}:Cast):Performance{
   const horse=mountKnight(actor,white);
   const puff=dust(stage),landing=dust(stage),impact=burst(stage),wave=shockwave(stage,white?0xffdb94:0x9dbfff);
-  return {duration:2860,sample:.522,cues:[[.064,'step'],[.208,'hoof'],[.303,'hoof'],[.389,'hoof'],[.444,'swing'],[.648,'slam'],[.717,'hoof'],[.792,'hoof'],[.903,'chime']],
+  return {duration:duelMs.gallop,sample:.522,cues:[[.064,'step'],[.208,'hoof'],[.303,'hoof'],[.389,'hoof'],[.444,'swing'],[.648,'slam'],[.717,'hoof'],[.792,'hoof'],[.903,'chime']],
     pose(t){
       const open=ease(t,.016,.196)*(1-ease(t,.78,.953));
       const run=phase(t,.167,.432),flight=phase(t,.432,.658),up=arc(flight);
@@ -280,7 +281,7 @@ export function buildDuel(kind:Signature,actor:T.Group,target:T.Group,stage:T.Gr
   stage.scale.x=sign;
   // Bonus exits take over once the right arm has folded back. Keep the
   // captured piece on its square and skip the ordinary departure cues.
-  const cut=continues?(kind==='shield'?.774:.844):1;
+  const cut=continues?(kind==='shield'?cutAt.shield:cutAt.slap):1;
   const cues:Performance['cues']=action.cues
     .filter(([at])=>!continues||at<.63).map(([at,cue])=>[at/cut,cue]);
   return {...action,cues,duration:action.duration*cut,pose(time){

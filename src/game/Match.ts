@@ -1,4 +1,5 @@
 import type { Chess, Color } from 'chess.js';
+import {viewingMs} from './timing';
 import {chooseExit,type Exit} from './episodes';
 
 export type Action='resign'|'draw'|'accept'|'decline'|'rematch';
@@ -30,6 +31,13 @@ export function timeout(m:Match,game:Chess,now:number){
   m.start=null;
   m.end={winner:opposite(c),reason:'Час вичерпано'};
   m.offered=undefined;
+  return true;
+}
+
+export function endViewing(m:Match,color:Color,round:number,ply:number,now:number){
+  if(m.start===null || m.end || m.start<=now || round!==m.round || ply!==m.moves.length ||
+     color!==(ply%2?'b':'w'))return false;
+  m.start=now;
   return true;
 }
 
@@ -72,7 +80,7 @@ export function play(m:Match,game:Chess,color:Color,
     m.end=game.isCheckmate()?{winner:color,reason:'Мат'}:{winner:null,reason:'Нічия за правилами шахів'};
   }else if(m.minutes){
     // Leave time to watch the shared animation before charging the next player.
-    m.start=now+(move.captured?9000:move.piece==='n'?1200:600);
+    m.start=now+viewingMs(move,exit);
   }
   return true;
 }

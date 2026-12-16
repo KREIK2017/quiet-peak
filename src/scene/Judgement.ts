@@ -1,3 +1,4 @@
+import {duelMs} from '../game/timing';
 import * as T from 'three';
 import type {PieceSymbol} from 'chess.js';
 import {pieceHeight} from './Figures';
@@ -168,7 +169,7 @@ export function judgement(stage:T.Group,queen:T.Group,victim:T.Group,white:boole
   });
   const point=white?'choir':'abyss';
   return {
-    duration:3920,sample:.59,
+    duration:duelMs.judgement,sample:.59,
     cues:[[.012,point],[.168,'beam'],[.306,'sigh'],[.435,'chime'],[.594,'draw'],[.637,'swing'],[.69,'thunder'],[.74,'clang'],[.844,'chime']],
     pose(t){
       const rise=ease(t,0,.23)*(1-ease(t,.704,.923));

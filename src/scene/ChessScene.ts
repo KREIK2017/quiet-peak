@@ -37,6 +37,13 @@ export class ChessScene {
   private celebration=0;
   private checked:Square|null=null;
   cinema=false;
+  motion:'full'|'fast'|'moves'|'off'='full';
+  reactions=true;
+  finales=true;
+  private skipping=false;
+  get motionOff(){return !this.cinema && (this.motion==='off'||this.reduced.matches)}
+  get fullScenes(){return this.cinema || (!this.motionOff && this.motion!=='moves')}
+  skip(){if(!this.cinema && this.filming){this.skipping=true;this.advance?.(performance.now())}}
   frameWriter?:{time:number,frame:(canvas:HTMLCanvasElement)=>Promise<void>};
   private still?:THREE.Group;
   private stillDuel?:()=>void;
@@ -193,10 +200,10 @@ export class ChessScene {
   private createPiece(type:PieceSymbol,color:Color){return figure(type,color);}
 
   private emote(now:number){
-    const time=this.reduced.matches && !this.cinema?0:now/1000;
+    const time=this.motionOff || (!this.reactions&&!this.filming&&!this.cinema)?0:now/1000;
     for(const [sq,p] of this.pieces){
       if(!p.parent||!p.visible)continue;
-      const mood:Mood=p.userData.mood??(this.checked===sq?'check':this.selected===sq?'alert':
+      const mood:Mood=!time&&!this.cinema&&!this.filming?'idle':p.userData.mood??(this.checked===sq?'check':this.selected===sq?'alert':
         this.legal.has(sq)?'shock':this.lastMove?.[1]===sq&&now<this.celebration?'happy':
         now-this.idle>15000&&p.userData.type==='p'?'sleep':'idle');
       this.actors.get(p)?.(time,mood);
@@ -366,6 +373,7 @@ export class ChessScene {
       return result;
     } finally {
       this.controls.target.copy(target);
+      this.skipping=false;
       this.restoreView();
     }
   }
@@ -416,7 +424,7 @@ export class ChessScene {
   }
 
   async animateMove(from: Square, to: Square): Promise<void> {
-    const piece=this.pieces.get(from);if(!piece||(this.reduced.matches&&!this.cinema))return;
+    const piece=this.pieces.get(from);if(!piece||this.motionOff)return;
     const start = piece.position.clone(); const endPos = squareToWorld(to);
     if(piece.userData.type==='n' && !this.filming){
       const rig=mountKnight(piece,piece.userData.key[0]==='w');
@@ -456,7 +464,8 @@ export class ChessScene {
   async animateCapture(from:Square,to:Square,capturer:Color,enPassant=false,forced?:Exit):Promise<Exit|null>{
     const captureSquare = enPassant ? `${to[0]}${from[1]}` as Square : to;
     const victim = this.pieces.get(captureSquare), attacker = this.pieces.get(from);
-    if(!victim||!attacker||(this.reduced.matches&&!this.cinema))return null;
+    if(!victim||!attacker||this.motionOff)return null;
+    if(!this.fullScenes){await this.animateMove(from,to);return null;}
     const kind=forced??chooseExit(attacker.userData.type,this.recent);
     if(!this.cinema)this.recent=[...this.recent.slice(-2),kind];
     victim.userData.mood='idle';attacker.userData.mood='alert';
@@ -798,7 +807,7 @@ export class ChessScene {
   }
 
   async playVictory(winner:Color): Promise<void> {
-    if(this.reduced.matches&&!this.cinema) return;
+    if(!this.fullScenes||(!this.cinema&&!this.finales)) return;
     const court=new THREE.Group();
     const dir=this.direction();
     const aspect=Math.min(1,this.camera.aspect);
@@ -865,6 +874,8 @@ export class ChessScene {
   }
 
   private async tween(duration:number,update:(t:number)=>void,cues:[number,Cue][]=[]):Promise<void>{
+    if(!this.cinema && this.motion==='fast')duration/=2;
+    if(this.skipping){update(1);return;}
     let next=0;
     const writer=this.frameWriter;
     if(writer){
@@ -881,8 +892,8 @@ export class ChessScene {
     return new Promise(resolve=>{
       const start=performance.now();
       this.advance=now=>{
-        const t=THREE.MathUtils.clamp((now-start)/duration,0,1);
-        while(next<cues.length && cues[next]![0]<=t){
+        const t=this.skipping?1:THREE.MathUtils.clamp((now-start)/duration,0,1);
+        while(!this.skipping && next<cues.length && cues[next]![0]<=t){
           const [at,sound]=cues[next++]!;
           if(sound!=='step'||t-at<.08) this.audio.play(sound);
         }
@@ -907,7 +918,7 @@ export class ChessScene {
     this.camera.position.set(7.7*side,9.25,10.4*side).setLength(this.boardDistance()).add(this.controls.target);
     this.controls.update();
   }
-  topCamera(): void { this.camera.position.set(0, 14.5, .01); this.controls.target.set(0,0,0); this.controls.update(); }
+  topCamera(): void { this.camera.position.set(0, 14.5/Math.min(1,this.camera.aspect), .01); this.controls.target.set(0,0,0); this.controls.update(); }
   flipCamera(): void { this.camera.position.x *= -1; this.camera.position.z *= -1; this.controls.update(); }
 
   private boardDistance(){
@@ -955,6 +966,12 @@ export class ChessScene {
     this.draw(performance.now());
   };
   private draw(time:number){
+    // On narrow screens the camera backs away to fit the board.
+    const fog=this.scene.fog;
+    if(fog instanceof THREE.Fog){
+      fog.near=Math.max(18,this.camera.position.length()+4);
+      fog.far=fog.near+27;
+    }
     this.emote(time);
     const map=this.scene.background as THREE.CanvasTexture;
     this.camera.getWorldDirection(this.look);

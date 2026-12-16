@@ -5,6 +5,7 @@ import {bindAccount} from './account';
 import {bindSnapshots} from './snapshot';
 import {glyph,icon,logo,volumeIcon} from './icons';
 import {invitedRoom,launchMode,startTelegram} from './telegram';
+import {settingsButton,bindSettings} from './Settings';
 import { cinema } from './Cinema';
 import { titles,type Exit } from './game/episodes';
 import type {Action} from './game/Match';
@@ -21,9 +22,11 @@ if (!app) throw new Error(t('Missing application root'));
 app.innerHTML = `
   <main class="shell">
     <div class="scene" id="scene"></div>
+    <button hidden id="skip-scene">${t('Skip')} ${icon('<path d="M5 5l10 7-10 7zM19 5v14"/>')}</button>
     <aside class="panel game-panel" aria-label="${t('Game panel')}">
       <header class="panel-heading">
         <h1>${logo}Funny Chess</h1>
+        ${settingsButton}
         <button id="snapshot" class="tool" data-snapshot title="${t('Save screenshot as PNG')}" aria-label="${t('Save screenshot as PNG')}">${glyph('camera')}</button>
         <button id="theme" class="tool" aria-label="${t('Change lighting')}" title="${t('Change lighting')}">${glyph('moon')}</button>
         <button id="sound" class="tool" title="${t('Sound')}" aria-label="${t('Sound')}"></button>
@@ -65,6 +68,7 @@ app.innerHTML = `
           <img width="34" height="34" src="./favicon.svg" alt="">
           <h2>Funny Chess</h2>
           <button id="menu-sound" aria-label="${t('Sound')}" title="${t('Sound')}"></button>
+          ${settingsButton}
         </header>
         <div id="account" hidden>
           <div class="player"><span id="portrait" hidden></span><strong id="nick">${t('Guest')}</strong>
@@ -81,6 +85,8 @@ app.innerHTML = `
         <div class="menu-buttons">
           <button class="primary" id="new-game">${icon('<path d="M6 4v16l13-8z" fill="currentColor"/>')}${t('New game')}</button>
           <button id="create-room">${icon('<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5"/>')}${t('Play with a friend')}</button>
+          <button id="pair">${glyph('user')}${t('Two on one device')}</button>
+          <button id="resume-pair" hidden>${t('Resume local game')}</button>
           <button id="cinema">${glyph('film')}${t('Cinema')}</button>
           <button id="continue" hidden>${t('Resume vs AI')}</button>
           <button id="resume-room" hidden>${t('Return to room')}</button>
@@ -141,6 +147,7 @@ const game = new GameController();
 const engine = new ChessEngine();
 const audio = new GameAudio();
 const scene = new ChessScene(byId('scene'),audio);
+const prefs=bindSettings(scene,audio);
 window.addEventListener('pointerdown',()=>audio.unlock(),true);
 window.addEventListener('keydown',()=>audio.unlock(),true);
 let selected: Square | null = null;
@@ -206,6 +213,12 @@ function renderMatch(){
   }
 }
 
+function outcomeTitle(title:string){
+  return game.localPair && game.chess.isCheckmate()
+    ? game.chess.turn()==='w'?t('Black wins'):t('White wins')
+    : resultText(title);
+}
+
 function renderUi(): void {
   const history = game.chess.history({ verbose: true }) as Move[];
   const moves = byId('moves'); moves.innerHTML = '';
@@ -220,12 +233,15 @@ function renderUi(): void {
   byId('captured').textContent = history.filter((m) => m.captured).map((m) => capturedGlyph[m.captured ?? ''] ?? '').join(' ');
   if(room.active){
     byId('engine-level').textContent=game.playerColor==='w'?t('You play White'):t('You play Black');
+  }else if(game.localPair){
+    byId('engine-level').textContent='';
   }else byId('engine-level').textContent = `${difficultyName(game.difficulty)} • ${engine.mode === 'stockfish' ? 'Stockfish' : t('backup AI')}`;
   byId('theme').innerHTML=glyph(game.theme==='blue'?'sun':'moon');
   byId('theme').title=game.theme==='blue'?t('Evening sky'):t('Blue hour');
   status.dataset.color=game.chess.turn();
   const outcome = game.result();
-  if (outcome) status.textContent = `${resultText(outcome.title)} — ${resultText(outcome.reason)}`;
+  if (outcome) status.textContent = `${outcomeTitle(outcome.title)} — ${resultText(outcome.reason)}`;
+  else if(game.localPair)status.textContent=(game.chess.turn()==='w'?t('White to move'):t('Black to move'))+(game.chess.inCheck()?' · '+t('Check.'):'');
   else if(room.active && !room.online) status.textContent=t('Reconnecting…');
   else if(room.active && pending) status.textContent=t('Confirming move…');
   else if(room.active && (busy||!game.isHumanTurn())) status.textContent=busy?t('Moving…'):t('Friend’s turn');
@@ -236,11 +252,12 @@ function renderUi(): void {
   requestAnimationFrame(()=>moves.scrollTo({top:moves.scrollHeight,left:moves.scrollWidth}));
 }
 
-async function screening(action:()=>Promise<void>){
+async function screening(action:()=>Promise<void>,skippable=false){
+  prefs.skip.hidden=!skippable;
   const controls=['camera','undo','hint','menu-button'].map(id=>byId<HTMLButtonElement>(id));
   controls.forEach(button=>button.disabled=true);
   try { await action(); }
-  finally { controls.forEach(button=>button.disabled=false); }
+  finally { prefs.skip.hidden=true; controls.forEach(button=>button.disabled=false); }
 }
 
 async function present(move:Move,exitKind?:Exit){
@@ -253,18 +270,19 @@ async function present(move:Move,exitKind?:Exit){
     scene.sync(game.chess);
     lastMove=[move.from,move.to];
     scene.setHighlights(null,[],lastMove);
-  });
+  },!!move.captured && scene.fullScenes);
 }
 
 async function finishIfNeeded(): Promise<boolean> {
   const outcome = game.result(); if (!outcome) return false;
   game.phase = 'finished'; if(!room.active)game.save();
-  if (game.chess.isCheckmate()) {
+  prefs.dialog.close();
+  if (game.chess.isCheckmate() && scene.fullScenes && scene.finales) {
     const winner=game.chess.turn()==='b'?'w':'b';
     showToast(winner==='w'?t('The chess court is in session!'):t('Did someone call an air taxi for the throne?'));
-    await screening(()=>scene.playVictory(winner));
+    await screening(()=>scene.playVictory(winner),true);
   }
-  byId('result-title').textContent = resultText(outcome.title); byId('result-reason').textContent = `${resultText(outcome.reason)}. ${t('Moves:')} ${Math.ceil(game.chess.history().length / 2)}.`;
+  byId('result-title').textContent = outcomeTitle(outcome.title); byId('result-reason').textContent = `${resultText(outcome.reason)}. ${t('Moves:')} ${Math.ceil(game.chess.history().length / 2)}.`;
   resultModal.classList.remove('hidden'); audio.play(game.chess.isCheckmate() ? 'check' : 'move'); renderUi();
   return true;
 }
@@ -310,11 +328,11 @@ scene.onSelect((square) => {
   if (busy || game.phase === 'finished' || !game.isHumanTurn() || !menu.classList.contains('hidden')) return;
   const piece = game.chess.get(square);
   if (!selected) {
-    if (piece?.color !== game.playerColor) return;
+    if (piece?.color !== game.chess.turn()) return;
     selected = square; const legal = game.legalMoves(square).map((m) => m.to); scene.setHighlights(selected, legal, lastMove);
     announcer.textContent = `${t('Selected square')} ${square}`; return;
   }
-  if (piece?.color === game.playerColor) { selected = square; scene.setHighlights(selected, game.legalMoves(square).map((m) => m.to), lastMove); return; }
+  if (piece?.color === game.chess.turn()) { selected = square; scene.setHighlights(selected, game.legalMoves(square).map((m) => m.to), lastMove); return; }
   const from = selected;
   if(!game.legalMoves(from).some(m=>m.to===square)){showToast(t('Choose a highlighted square'));return;}
   selected = null;
@@ -327,8 +345,16 @@ scene.onSelect((square) => {
   } else void applyMove(from, square);
 });
 
-function start(color: Color, difficulty: Difficulty): void {
-  engine.abort(); game.newGame(color, difficulty); lastMove = null; selected = null; busy = false;
+function localControls(){
+  cameraMode=0;
+  document.querySelector('.actions')!.classList.toggle('online-actions',game.localPair);
+  byId('hint').hidden=game.localPair;
+  document.querySelector('.opponent strong')!.textContent=game.localPair?t('Two on one device'):t('Oleksa');
+  document.querySelector('.avatar')!.innerHTML=glyph(game.localPair?'user':'bot');
+}
+
+function start(color: Color, difficulty: Difficulty, pair=false): void {
+  engine.abort(); game.newGame(color, difficulty,pair); localControls(); lastMove = null; selected = null; busy = false;
   scene.setPlayerColor(color); scene.setTheme(game.theme); scene.sync(game.chess); scene.setHighlights(null, [], null);
   menu.classList.add('hidden'); resultModal.classList.add('hidden'); renderUi(); void maybeEngineMove();
 }
@@ -339,20 +365,40 @@ byId('new-game').addEventListener('click', () => {
   start(color, byId<HTMLSelectElement>('difficulty').value as Difficulty);
 });
 const continueButton = byId<HTMLButtonElement>('continue'); continueButton.hidden = !GameController.hasSave();
-continueButton.addEventListener('click', () => {
-  if (!game.load()) { showToast(t('Saved game is corrupted')); return; }
+byId('pair').onclick=()=>start('w','student',true);
+const resumePair=byId('resume-pair');
+resumePair.hidden=!GameController.hasSave(true);
+resumePair.onclick=()=>resumeLocal(true);
+continueButton.onclick=()=>resumeLocal(false);
+function resumeLocal(pair:boolean){
+  if (!game.load(pair)) { showToast(t('Saved game is corrupted')); return; }
+  localControls();
+  selected=null;
+  const last=game.chess.history({verbose:true}).at(-1);
+  lastMove=last?[last.from,last.to]:null;
+  scene.setHighlights(null,[],lastMove);
   scene.setPlayerColor(game.playerColor); scene.setTheme(game.theme); scene.sync(game.chess); menu.classList.add('hidden'); renderUi();
   void (async () => { if (!(await finishIfNeeded())) await maybeEngineMove(); })();
-});
+}
 byId('undo').addEventListener('click', () => {
   engine.abort(); busy = false; const count = game.undoDecision();
   if (!count) { showToast(t('No moves to undo')); return; }
   selected = null; lastMove = null; scene.sync(game.chess); scene.setHighlights(null, [], null); renderUi();
 });
-byId('hint').addEventListener('click', () => {
-  if (busy || !game.isHumanTurn()) return;
-  const moves = game.legalMoves(); const move = moves[Math.floor(Math.random() * moves.length)];
-  if (move) { selected=move.from;scene.setHighlights(move.from, [move.to], lastMove); showToast(`${t('Try')} ${move.from}–${move.to}`); }
+byId('hint').addEventListener('click', async () => {
+  if (busy || room.active || game.localPair || game.phase!=='human' || !game.isHumanTurn()) return;
+  busy=true;
+  status.textContent=t('Analyzing…');
+  try {
+    await screening(async()=>{
+      const uci=await engine.choose(game.chess.fen(),'master');
+      const move=game.legalMoves().find(m=>m.lan===uci);
+      if(!move || engine.mode!=='stockfish'){showToast(t('Hint unavailable'));return}
+      selected=move.from;
+      scene.setHighlights(move.from,[move.to],lastMove);
+      showToast(t('Try')+' '+move.from+'–'+move.to+(move.promotion?'='+move.promotion.toUpperCase():''));
+    });
+  } finally {busy=false;renderUi()}
 });
 byId('camera').addEventListener('click', () => { cameraMode = (cameraMode + 1) % 3; if (cameraMode === 1) scene.topCamera(); else if (cameraMode === 2) scene.flipCamera(); else scene.resetCamera(); });
 const menuSound=byId('menu-sound');
@@ -365,11 +411,11 @@ function syncSound(){
 syncSound();
 menuSound.onclick=()=>byId('sound').click();
 byId('sound').addEventListener('click', () => {
-  audio.toggle(); syncSound();
+  audio.toggle(); syncSound(); prefs.save();
   if(menu.classList.contains('hidden'))showToast(audio.enabled?t('Sound on'):t('Sound off'));
 });
-byId('theme').addEventListener('click', () => { game.theme = game.theme === 'sunset' ? 'blue' : 'sunset'; scene.setTheme(game.theme); if(!room.active)game.save(); renderUi(); });
-byId('menu-button').addEventListener('click', () => { if(room.active)return room.leave(); engine.abort(); busy = false; menu.classList.remove('hidden'); continueButton.hidden = !GameController.hasSave(); });
+byId('theme').addEventListener('click', () => { game.theme = game.theme === 'sunset' ? 'blue' : 'sunset'; scene.setTheme(game.theme); if(!room.active && menu.classList.contains('hidden'))game.save(); renderUi(); });
+byId('menu-button').addEventListener('click', () => { if(room.active)return room.leave(); engine.abort(); busy = false; menu.classList.remove('hidden'); continueButton.hidden = !GameController.hasSave(); resumePair.hidden=!GameController.hasSave(true); });
 function requestAction(action:Action){
   if(busy||pending||!room.online)return;
   pending=room.send(undefined,action);
@@ -385,13 +431,14 @@ byId('resign').onclick=()=>{
 resignDialog.onclose=()=>{
   if(resignDialog.returnValue==='resign' && !room.state?.end)requestAction('resign');
 };
-byId('rematch').onclick=()=>room.active?requestAction('rematch'):start(game.playerColor,game.difficulty);
+byId('rematch').onclick=()=>room.active?requestAction('rematch'):start(game.playerColor,game.difficulty,game.localPair);
 byId('save-pgn').addEventListener('click', () => {
   const end=room.state?.end;
+  if(!end && game.chess.isGameOver())game.chess.setHeader('Result',game.chess.isCheckmate()?(game.chess.turn()==='w'?'0-1':'1-0'):'1/2-1/2');
   if(end)game.chess.setHeader('Result',end.winner===null?'1/2-1/2':end.winner==='w'?'1-0':'0-1');
   const blob = new Blob([game.chess.pgn()], { type: 'application/x-chess-pgn' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'funny-chess.pgn'; link.click(); URL.revokeObjectURL(link.href);
 });
-byId('result-menu').addEventListener('click', () => { if(room.active)return room.leave(); resultModal.classList.add('hidden'); menu.classList.remove('hidden'); });
+byId('result-menu').addEventListener('click', () => { if(room.active)return room.leave(); resultModal.classList.add('hidden'); menu.classList.remove('hidden'); continueButton.hidden=!GameController.hasSave(); resumePair.hidden=!GameController.hasSave(true); });
 window.addEventListener('beforeunload', () => engine.dispose());
 
 if (new URLSearchParams(location.search).has('testMode')) {
@@ -407,6 +454,7 @@ if (new URLSearchParams(location.search).has('testMode')) {
 async function receive(state:RoomState){
   const first=round!==state.round;
   if(first){
+    game.localPair=false;
     round=state.round;
     lastMove=null;
     resultModal.classList.add('hidden');
@@ -424,6 +472,7 @@ async function receive(state:RoomState){
   pending=false;
   const count=game.chess.history().length;
   if(state.end){
+    prefs.dialog.close();
     resignDialog.close('cancel');
     promotion.classList.add('hidden');
     game.phase='finished';
@@ -441,6 +490,9 @@ async function receive(state:RoomState){
       if(!first && state.moves.length===count+1){
         scene.setHighlights(null,[]);
         await present(move,entry.exit);
+        if(state.minutes && !state.end && game.isHumanTurn() && state.start!==null && state.start>state.now){
+          room.send(undefined,'viewed');
+        }
         audio.play(move.captured?'capture':game.chess.inCheck()?'check':'move');
       }
     }
@@ -452,7 +504,7 @@ async function receive(state:RoomState){
 }
 
 bindSnapshots(scene,showToast);
-const room=new Online(receive,renderUi,showToast);
+const room=new Online(receive,renderUi,showToast,()=>scene.skip());
 window.setInterval(paintClocks,250);
 scene.sync(game.chess); renderUi();
 startTelegram();
@@ -467,7 +519,7 @@ if(!room.active && (launchMode==='cinema' || launchMode==='friend')){
     const back=byId('friend-back');
     const create=byId('create-room');
     const title=menu.querySelector('h2')!;
-    const normal=[byId('difficulty').closest('label')!,byId('new-game'),byId('cinema'),
+    const normal=[byId('difficulty').closest('label')!,byId('new-game'),byId('cinema'),byId('pair'),resumePair,
       continueButton,byId('resume-room')].filter(el=>!el.hidden);
     normal.forEach(el=>el.hidden=true);
     title.textContent=t('Play with a friend');

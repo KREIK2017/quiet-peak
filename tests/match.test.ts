@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {Chess} from 'chess.js';
-import {fresh,play,remaining,side,timeout} from '../src/game/Match';
+import {endViewing,fresh,play,remaining,side,timeout} from '../src/game/Match';
 
 it('годинник починається після входу обох гравців і враховує взяття',()=>{
   const m=fresh(3), g=new Chess();
@@ -10,8 +10,13 @@ it('годинник починається після входу обох гр�
   expect(m.clock.w).toBe(179000);
   play(m,g,'b',{ply:1,uci:'d7d5'},3600);
   play(m,g,'w',{ply:2,uci:'e4d5'},5200);
-  expect(remaining(m,'b',13200)).toBe(179000);
-  expect(remaining(m,'b',15200)).toBe(178000);
+  expect(m.start).toBeLessThan(14200);
+  expect(remaining(m,'b',m.start!)).toBe(179000);
+  expect(endViewing(m,'w',1,3,5300)).toBe(false);
+  expect(endViewing(m,'b',1,1,5300)).toBe(false);
+  expect(endViewing(m,'b',1,3,5400)).toBe(true);
+  expect(endViewing(m,'b',1,3,5600)).toBe(false);
+  expect(remaining(m,'b',6400)).toBe(178000);
   expect(timeout(m,g,193200)).toBe(true);
   expect(m.end?.winner).toBe('w');
   expect(play(m,g,'b',{ply:3,uci:'d8d5'},193201)).toBe(false);

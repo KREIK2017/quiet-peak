@@ -16,13 +16,15 @@ export interface ResultInfo { title: string; reason: string }
 const SAVE_KEY = 'quiet-peak-game-v1';
 
 export class GameController {
+  localPair=false;
   readonly chess = new Chess();
   playerColor: Color = 'w';
   difficulty: Difficulty = 'student';
   phase: GamePhase = 'human';
   theme: 'sunset' | 'blue' = 'sunset';
 
-  newGame(color: Color, difficulty: Difficulty): void {
+  newGame(color: Color, difficulty: Difficulty, localPair=false): void {
+    this.localPair=localPair;
     this.chess.reset();
     this.playerColor = color;
     this.difficulty = difficulty;
@@ -30,7 +32,7 @@ export class GameController {
     this.save();
   }
 
-  isHumanTurn(): boolean { return this.chess.turn() === this.playerColor; }
+  isHumanTurn(): boolean { return this.localPair || this.chess.turn() === this.playerColor; }
   legalMoves(square?: Square): Move[] {
     return this.chess.moves(square ? { square, verbose: true } : { verbose: true }) as Move[];
   }
@@ -50,6 +52,7 @@ export class GameController {
   undoDecision(): number {
     const history = this.chess.history({ verbose: true }) as Move[];
     if (!history.length) return 0;
+    if(this.localPair){this.chess.undo();this.phase='human';this.save();return 1;}
     let undone = 0;
     const last = history.at(-1);
     if (last?.color !== this.playerColor) { this.chess.undo(); undone += 1; }
@@ -80,16 +83,17 @@ export class GameController {
       moves: (this.chess.history({ verbose: true }) as Move[]).map((m) => `${m.from}${m.to}${m.promotion ?? ''}`),
       theme: this.theme,
     };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode */ }
+    try { localStorage.setItem(this.localPair?SAVE_KEY+'-pair':SAVE_KEY, JSON.stringify(data)); } catch { /* private mode */ }
   }
 
-  static hasSave(): boolean { try { return Boolean(localStorage.getItem(SAVE_KEY)); } catch { return false; } }
-  load(): boolean {
+  static hasSave(pair=false): boolean { try { return Boolean(localStorage.getItem(pair?SAVE_KEY+'-pair':SAVE_KEY)); } catch { return false; } }
+  load(pair=false): boolean {
     try {
-      const data = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '') as SavedGame;
+      const data = JSON.parse(localStorage.getItem(pair?SAVE_KEY+'-pair':SAVE_KEY) ?? '') as SavedGame;
       if (data.version !== 1 || !Array.isArray(data.moves)) return false;
       this.chess.reset();
       for (const move of data.moves) if (!this.moveUci(move)) throw new Error('invalid saved move');
+      this.localPair=pair;
       this.playerColor = data.playerColor;
       this.difficulty = data.difficulty;
       this.theme = data.theme ?? 'sunset';
